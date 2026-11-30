@@ -20,3 +20,6 @@ __pycache__/
 
 # Windows run batch
 run.bat
+
+.vercel
+.env*
