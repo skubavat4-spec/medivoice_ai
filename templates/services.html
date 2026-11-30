@@ -1,0 +1,488 @@
+{% extends "base.html" %}
+
+{% block title %}Smart Healthcare Services - MediVoice AI{% endblock %}
+
+{% block content %}
+<style>
+/* ==========================================================================
+   Services Page Modern Healthcare Styles
+   ========================================================================== */
+
+.services-hero-section {
+    background: radial-gradient(circle at 10% 20%, rgba(8, 127, 140, 0.08) 0%, transparent 45%),
+                radial-gradient(circle at 90% 80%, rgba(18, 168, 157, 0.08) 0%, transparent 45%),
+                #f4f8fb;
+    padding: 70px 0 50px;
+    position: relative;
+}
+
+.badge-pill-soft {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #e0f5f2;
+    color: #087f8c;
+    border: 1px solid #b9e9e3;
+    padding: 7px 16px;
+    border-radius: 30px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin-bottom: 20px;
+}
+
+.text-gradient-teal {
+    background: linear-gradient(135deg, #087f8c 0%, #065e68 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.service-card-modern {
+    background: #ffffff;
+    border-radius: 24px;
+    padding: 38px 30px;
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.03);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+}
+
+.service-card-modern::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 4px;
+    background: linear-gradient(90deg, #087f8c, #12a89d);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.service-card-modern:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 20px 45px rgba(8, 127, 140, 0.12);
+    border-color: rgba(8, 127, 140, 0.3);
+}
+
+.service-card-modern:hover::before {
+    opacity: 1;
+}
+
+.service-icon-container {
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #e0f5f2 0%, #ccfbf1 100%);
+    color: #087f8c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    margin-bottom: 22px;
+}
+
+.service-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: #f1f5f9;
+    color: #475569;
+    display: inline-block;
+    margin-bottom: 12px;
+}
+
+.service-card-modern h3 {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #183153;
+    margin-bottom: 12px;
+}
+
+.service-card-modern p {
+    color: #64748b;
+    font-size: 0.95rem;
+    line-height: 1.65;
+    margin-bottom: 20px;
+}
+
+.service-feature-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    color: #475569;
+    margin-bottom: 6px;
+}
+
+.service-feature-item i {
+    color: #087f8c;
+}
+
+/* Accordion FAQ */
+.accordion-custom .accordion-item {
+    border: 1px solid #e2e8f0;
+    border-radius: 16px !important;
+    overflow: hidden;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+}
+
+.accordion-custom .accordion-button {
+    font-weight: 700;
+    color: #183153;
+    padding: 18px 24px;
+    background: #ffffff;
+    font-size: 1.05rem;
+}
+
+.accordion-custom .accordion-button:not(.collapsed) {
+    background-color: #f0fdfa;
+    color: #087f8c;
+    box-shadow: none;
+}
+
+.accordion-custom .accordion-button:focus {
+    box-shadow: none;
+    border-color: #087f8c;
+}
+
+.cta-banner-teal {
+    background: linear-gradient(135deg, #087f8c 0%, #065e68 55%, #183153 100%);
+    border-radius: 28px;
+    padding: 60px 45px;
+    color: #ffffff;
+    box-shadow: 0 20px 50px rgba(8, 127, 140, 0.22);
+}
+</style>
+
+<!-- Header Section -->
+<section class="services-hero-section">
+    <div class="container text-center">
+        
+        <div class="badge-pill-soft mx-auto">
+            <i class="bi bi-grid-fill"></i>
+            <span>OUR COMPLETE HEALTHCARE SUITE</span>
+        </div>
+
+        <h1 class="display-5 fw-bold text-dark mb-3">
+            Smart Healthcare Services Built for <br>
+            <span class="text-gradient-teal">Patients, Doctors & Hospitals</span>
+        </h1>
+
+        <p class="lead text-muted mx-auto mb-4" style="max-width: 680px; font-size: 1.15rem; line-height: 1.7;">
+            Discover intelligent modular services designed to streamline patient communication, automate slot reservations, and deliver uninterrupted clinical care.
+        </p>
+
+    </div>
+</section>
+
+<!-- 6 Services Grid Section -->
+<section class="py-5 bg-white">
+    <div class="container py-3">
+        
+        <div class="row g-4">
+            
+            <!-- Service 1: AI Voice Assistant -->
+            <div class="col-md-6 col-lg-4">
+                <div class="service-card-modern">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="service-icon-container mb-0">
+                                <i class="bi bi-mic-fill"></i>
+                            </div>
+                            <span class="service-tag">HANDS-FREE AI</span>
+                        </div>
+                        <h3>AI Voice Assistant</h3>
+                        <p>Interact with the hospital system using natural conversational voice commands. Check doctor shifts, book slots, and get answers effortlessly.</p>
+                        
+                        <div class="pt-2 pb-3 border-top">
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Speech-to-Intent Neural Recognition</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Multilingual Patient Support</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Automatic Department Routing</span>
+                            </div>
+                        </div>
+                    </div>
+                    <a href="{% url 'register' %}" class="fw-bold text-decoration-none small d-flex align-items-center gap-1" style="color: #087f8c;">
+                        Try Voice Booking <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Service 2: Appointment Management -->
+            <div class="col-md-6 col-lg-4">
+                <div class="service-card-modern">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="service-icon-container mb-0">
+                                <i class="bi bi-calendar2-check-fill"></i>
+                            </div>
+                            <span class="service-tag">SCHEDULING</span>
+                        </div>
+                        <h3>Appointment Booking</h3>
+                        <p>Patients request preferred dates and times, while receptionists and doctors instantly review, approve, or reschedule slots without delays.</p>
+
+                        <div class="pt-2 pb-3 border-top">
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Real-Time Slot Verification</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Instant Cancellation & Reschedule</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Digital Tokens & Status History</span>
+                            </div>
+                        </div>
+                    </div>
+                    <a href="{% url 'register' %}" class="fw-bold text-decoration-none small d-flex align-items-center gap-1" style="color: #087f8c;">
+                        Book Appointment <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Service 3: Doctor Availability -->
+            <div class="col-md-6 col-lg-4">
+                <div class="service-card-modern">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="service-icon-container mb-0">
+                                <i class="bi bi-heart-pulse-fill"></i>
+                            </div>
+                            <span class="service-tag">CLINICAL STAFF</span>
+                        </div>
+                        <h3>Doctor Availability</h3>
+                        <p>Access verified schedules for all specialists. Doctors manage consultations, break periods, and leave requests with instant patient updates.</p>
+
+                        <div class="pt-2 pb-3 border-top">
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Weekly Shift & Break Tracking</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Specialization & Department Roster</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Live Leave Calendar Sync</span>
+                            </div>
+                        </div>
+                    </div>
+                    <a href="{% url 'register' %}" class="fw-bold text-decoration-none small d-flex align-items-center gap-1" style="color: #087f8c;">
+                        View Doctor Roster <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Service 4: Patient Care History -->
+            <div class="col-md-6 col-lg-4">
+                <div class="service-card-modern">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="service-icon-container mb-0">
+                                <i class="bi bi-file-earmark-medical-fill"></i>
+                            </div>
+                            <span class="service-tag">MEDICAL VAULT</span>
+                        </div>
+                        <h3>Patient Care History</h3>
+                        <p>Complete unified digital access to previous consultation summaries, clinical observations, diagnosis notes, and diagnostic test reports.</p>
+
+                        <div class="pt-2 pb-3 border-top">
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Protected Medical Records Vault</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Past Visit Summaries & Notes</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Digital Lab Test Downloads</span>
+                            </div>
+                        </div>
+                    </div>
+                    <a href="{% url 'login' %}" class="fw-bold text-decoration-none small d-flex align-items-center gap-1" style="color: #087f8c;">
+                        Access Patient Vault <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Service 5: Smart Notifications -->
+            <div class="col-md-6 col-lg-4">
+                <div class="service-card-modern">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="service-icon-container mb-0">
+                                <i class="bi bi-bell-fill"></i>
+                            </div>
+                            <span class="service-tag">AUTONOMOUS ALERTS</span>
+                        </div>
+                        <h3>Smart Notifications</h3>
+                        <p>Receive timely SMS, email, and portal alerts regarding upcoming appointment times, doctor delays, and post-visit follow-up check-ups.</p>
+
+                        <div class="pt-2 pb-3 border-top">
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Automated SMS & In-App Pushes</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Follow-Up & Dosage Reminders</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Booking Status Change Alerts</span>
+                            </div>
+                        </div>
+                    </div>
+                    <a href="{% url 'register' %}" class="fw-bold text-decoration-none small d-flex align-items-center gap-1" style="color: #087f8c;">
+                        Get Alerts Setup <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Service 6: Hospital FAQs -->
+            <div class="col-md-6 col-lg-4">
+                <div class="service-card-modern">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="service-icon-container mb-0">
+                                <i class="bi bi-question-circle-fill"></i>
+                            </div>
+                            <span class="service-tag">KNOWLEDGE BASE</span>
+                        </div>
+                        <h3>Hospital Information & FAQs</h3>
+                        <p>Get instant verified answers to common questions about department locations, visiting hours, emergency services, and billing assistance.</p>
+
+                        <div class="pt-2 pb-3 border-top">
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Verified Department Guidance</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Emergency Contact Directory</span>
+                            </div>
+                            <div class="service-feature-item">
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Insurance & TPA Inquiries</span>
+                            </div>
+                        </div>
+                    </div>
+                    <a href="{% url 'home' %}" class="fw-bold text-decoration-none small d-flex align-items-center gap-1" style="color: #087f8c;">
+                        Ask Assistant <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+</section>
+
+<!-- Frequently Asked Questions Accordion -->
+<section class="py-5 bg-light">
+    <div class="container py-4">
+        
+        <div class="text-center max-w-700 mx-auto mb-5">
+            <span class="badge-pill-soft mx-auto">
+                <i class="bi bi-patch-question-fill"></i>
+                <span>FREQUENT QUESTIONS</span>
+            </span>
+            <h2 class="display-6 fw-bold text-dark mb-2">Common Patient Inquiries</h2>
+            <p class="text-muted">Answers to how MediVoice AI helps you connect with hospital services effortlessly.</p>
+        </div>
+
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                
+                <div class="accordion accordion-custom" id="servicesFaqAccordion">
+                    
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                                How does the AI Voice Assistant book my doctor appointment?
+                            </button>
+                        </h2>
+                        <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#servicesFaqAccordion">
+                            <div class="accordion-body text-muted" style="line-height: 1.7;">
+                                Simply speak into your device (e.g., "Book an appointment with Cardiology tomorrow morning"). MediVoice AI transcribes your voice, verifies the doctor's available schedule slots in the hospital database, and automatically records your request. You immediately receive a confirmation SMS and in-app token.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                                Is my medical data and prescription history secure?
+                            </button>
+                        </h2>
+                        <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#servicesFaqAccordion">
+                            <div class="accordion-body text-muted" style="line-height: 1.7;">
+                                Yes, 100%. MediVoice AI utilizes 256-bit SSL encryption and strict role-based access control complying with global healthcare privacy standards (HIPAA). Only you and your authorized treating doctors have access to your clinical notes and test reports.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                                Can I reschedule or cancel my appointment if my plans change?
+                            </button>
+                        </h2>
+                        <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#servicesFaqAccordion">
+                            <div class="accordion-body text-muted" style="line-height: 1.7;">
+                                Absolutely. You can request a reschedule or cancellation either through your patient dashboard with one click, or by telling the AI voice assistant: "Reschedule my appointment to Friday". The hospital scheduling system updates in real time.
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+</section>
+
+<!-- Bottom CTA -->
+<section class="container pb-5 mb-4">
+    <div class="cta-banner-teal text-center">
+        <span class="badge bg-white bg-opacity-25 text-white px-3 py-1 rounded-pill small fw-bold mb-3">
+            <i class="bi bi-stars me-1"></i> FAST, TRUSTED HEALTHCARE
+        </span>
+        <h2 class="display-6 fw-bold mb-3 text-white">Experience Smarter Hospital Care Today.</h2>
+        <p class="text-white text-opacity-75 mx-auto mb-4" style="max-width: 600px;">
+            Join over 50,000 satisfied patients who enjoy zero-wait voice bookings and instant digital access to prescriptions.
+        </p>
+        <div class="d-flex justify-content-center gap-3">
+            <a href="{% url 'register' %}" class="btn btn-light px-4 py-3 rounded-pill fw-bold text-dark shadow-sm">
+                Create Free Patient Account
+            </a>
+            <a href="{% url 'login' %}" class="btn btn-outline-light px-4 py-3 rounded-pill fw-bold">
+                Sign In to Dashboard
+            </a>
+        </div>
+    </div>
+</section>
+
+{% endblock %}

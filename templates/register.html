@@ -1,0 +1,355 @@
+{% extends "base.html" %}
+
+{% block title %}Register - MediVoice AI{% endblock %}
+
+{% block content %}
+<style>
+/* Custom Medical Styling for Register */
+.auth-bg-wrapper {
+    background: radial-gradient(circle at 10% 20%, rgba(8, 127, 140, 0.06) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(18, 168, 157, 0.08) 0%, transparent 45%),
+                #f4f8fb;
+    min-height: calc(100vh - 160px);
+    display: flex;
+    align-items: center;
+    padding: 50px 15px;
+}
+
+.auth-card-custom {
+    border-radius: 24px;
+    border: 1px solid rgba(8, 127, 140, 0.12);
+    box-shadow: 0 25px 60px -15px rgba(8, 127, 140, 0.18), 0 0 1px 1px rgba(8, 127, 140, 0.08);
+    overflow: hidden;
+    background: #ffffff;
+}
+
+.auth-showcase-panel {
+    background: linear-gradient(145deg, #087f8c 0%, #065b64 55%, #183153 100%);
+    position: relative;
+    overflow: hidden;
+}
+
+.auth-showcase-panel::before {
+    content: "";
+    position: absolute;
+    top: -50px;
+    right: -50px;
+    width: 200px;
+    height: 200px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    pointer-events: none;
+}
+
+.auth-showcase-panel::after {
+    content: "";
+    position: absolute;
+    bottom: -60px;
+    left: -40px;
+    width: 220px;
+    height: 220px;
+    border-radius: 50%;
+    background: rgba(18, 168, 157, 0.2);
+    filter: blur(40px);
+    pointer-events: none;
+}
+
+.icon-box-feature {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #a5f3eb;
+    backdrop-filter: blur(4px);
+}
+
+.btn-primary-teal {
+    background: linear-gradient(135deg, #087f8c 0%, #066772 100%);
+    border: none;
+    color: #ffffff;
+    font-weight: 700;
+    transition: all 0.25s ease;
+    box-shadow: 0 4px 14px rgba(8, 127, 140, 0.3);
+}
+
+.btn-primary-teal:hover {
+    background: linear-gradient(135deg, #0a8e9d 0%, #087582 100%);
+    box-shadow: 0 6px 20px rgba(8, 127, 140, 0.45);
+    transform: translateY(-2px);
+    color: #ffffff;
+}
+
+.btn-primary-teal:active {
+    transform: translateY(0);
+}
+
+.input-group-custom .form-control {
+    border-color: #dee2e6;
+    background-color: #f8fafc;
+    padding: 0.72rem 0.9rem;
+    font-size: 0.95rem;
+}
+
+.input-group-custom .form-control:focus {
+    border-color: #087f8c;
+    box-shadow: 0 0 0 0.25rem rgba(8, 127, 140, 0.15);
+    background-color: #ffffff !important;
+}
+
+.input-group-custom .input-group-text {
+    border-color: #dee2e6;
+    background-color: #f8fafc;
+    color: #64748b;
+}
+
+.input-group-custom:focus-within .input-group-text {
+    border-color: #087f8c;
+    color: #087f8c !important;
+}
+
+.form-check-input:checked {
+    background-color: #087f8c;
+    border-color: #087f8c;
+}
+
+.pulse-dot-indicator {
+    width: 8px;
+    height: 8px;
+    background-color: #087f8c;
+    border-radius: 50%;
+    display: inline-block;
+    box-shadow: 0 0 0 2px rgba(8, 127, 140, 0.3);
+}
+</style>
+
+<div class="auth-bg-wrapper">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-12 col-lg-11 col-xl-10">
+                
+                <div class="card auth-card-custom">
+                    <div class="row g-0">
+                        
+                        <!-- Left Showcase Column -->
+                        <div class="col-lg-5 auth-showcase-panel text-white p-4 p-md-5 d-flex flex-column justify-content-between position-relative">
+                            <div class="position-relative" style="z-index: 2;">
+                                
+                                <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill bg-white bg-opacity-25 border border-white border-opacity-25 small fw-bold mb-4 text-white">
+                                    <i class="bi bi-person-check-fill text-info"></i>
+                                    <span>INSTANT PATIENT ONBOARDING</span>
+                                </div>
+
+                                <h2 class="fw-bold mb-3 display-6" style="font-size: 1.85rem; line-height: 1.25;">
+                                    Your Health, Connected in Seconds.
+                                </h2>
+
+                                <p class="text-white text-opacity-75 mb-4 small" style="line-height: 1.6;">
+                                    Join thousands of patients who manage doctor visits, voice appointments, and clinical records seamlessly.
+                                </p>
+
+                                <div class="d-flex flex-column gap-3 mb-4">
+                                    <div class="d-flex align-items-start gap-3">
+                                        <div class="icon-box-feature">
+                                            <i class="bi bi-lightning-charge-fill fs-5"></i>
+                                        </div>
+                                        <div>
+                                            <h6 class="mb-0 fw-bold text-white">Zero-Wait Booking</h6>
+                                            <small class="text-white text-opacity-75">Reserve specialist consultations in under 60 seconds.</small>
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex align-items-start gap-3">
+                                        <div class="icon-box-feature">
+                                            <i class="bi bi-bell-fill fs-5"></i>
+                                        </div>
+                                        <div>
+                                            <h6 class="mb-0 fw-bold text-white">Smart Prescription Alerts</h6>
+                                            <small class="text-white text-opacity-75">Automatic reminders for dosage, check-ups & follow-ups.</small>
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex align-items-start gap-3">
+                                        <div class="icon-box-feature">
+                                            <i class="bi bi-folder2-open fs-5"></i>
+                                        </div>
+                                        <div>
+                                            <h6 class="mb-0 fw-bold text-white">Unified Medical Vault</h6>
+                                            <small class="text-white text-opacity-75">All prescriptions, test reports, and history in one place.</small>
+                                        </div>
+                                    </div>
+                                </div>
+
+                            </div>
+
+                            <div class="position-relative p-3 rounded-4 bg-white bg-opacity-10 border border-white border-opacity-25 mt-4" style="z-index: 2;">
+                                <div class="row text-center g-2">
+                                    <div class="col-4 border-end border-white border-opacity-25">
+                                        <div class="h5 fw-bold mb-0 text-white">50K+</div>
+                                        <small class="text-white text-opacity-75" style="font-size: 0.72rem;">Patients</small>
+                                    </div>
+                                    <div class="col-4 border-end border-white border-opacity-25">
+                                        <div class="h5 fw-bold mb-0 text-white">120+</div>
+                                        <small class="text-white text-opacity-75" style="font-size: 0.72rem;">Specialists</small>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="h5 fw-bold mb-0 text-white">24/7</div>
+                                        <small class="text-white text-opacity-75" style="font-size: 0.72rem;">AI Assistant</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Form Column -->
+                        <div class="col-lg-7 p-4 p-md-5 d-flex flex-column justify-content-center bg-white">
+                            
+                            <div class="mb-4">
+                                <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill bg-light border text-primary small fw-bold mb-2">
+                                    <span class="pulse-dot-indicator"></span>
+                                    <span>PATIENT REGISTRATION</span>
+                                </div>
+                                <h2 class="fw-bold text-dark mb-1">Create Account</h2>
+                                <p class="text-muted small mb-0">Fill in your details below to register as a patient.</p>
+                            </div>
+
+                            {% if error %}
+                            <div class="alert alert-danger d-flex align-items-center rounded-3 p-3 mb-4 shadow-sm" role="alert">
+                                <i class="bi bi-exclamation-triangle-fill fs-5 me-2 text-danger"></i>
+                                <div class="small fw-semibold">{{ error }}</div>
+                            </div>
+                            {% endif %}
+
+                            <div id="passwordMismatchAlert" class="alert alert-danger py-2 px-3 rounded-3 small fw-semibold d-none mb-3">
+                                <i class="bi bi-exclamation-circle-fill me-1"></i> Passwords do not match. Please verify both fields.
+                            </div>
+
+                            <form method="POST" id="registerForm" onsubmit="return validatePasswords()">
+                                {% csrf_token %}
+
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-6">
+                                        <label for="id_full_name" class="form-label small fw-bold text-dark mb-1">Full Name</label>
+                                        <div class="input-group input-group-custom">
+                                            <span class="input-group-text border-end-0">
+                                                <i class="bi bi-person"></i>
+                                            </span>
+                                            <input type="text" id="id_full_name" name="full_name" class="form-control border-start-0" placeholder="e.g. John Doe" autocomplete="name" required>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label for="id_phone" class="form-label small fw-bold text-dark mb-1">Phone Number</label>
+                                        <div class="input-group input-group-custom">
+                                            <span class="input-group-text border-end-0">
+                                                <i class="bi bi-telephone"></i>
+                                            </span>
+                                            <input type="tel" id="id_phone" name="phone" class="form-control border-start-0" placeholder="+91 98765 43210" autocomplete="tel" required>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label for="id_email" class="form-label small fw-bold text-dark mb-1">Email Address</label>
+                                    <div class="input-group input-group-custom">
+                                        <span class="input-group-text border-end-0">
+                                            <i class="bi bi-envelope"></i>
+                                        </span>
+                                        <input type="email" id="id_email" name="email" class="form-control border-start-0" placeholder="name@example.com" autocomplete="email" required>
+                                    </div>
+                                </div>
+
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-6">
+                                        <label for="id_password" class="form-label small fw-bold text-dark mb-1">Create Password</label>
+                                        <div class="input-group input-group-custom">
+                                            <span class="input-group-text border-end-0">
+                                                <i class="bi bi-lock"></i>
+                                            </span>
+                                            <input type="password" id="id_password" name="password" minlength="8" class="form-control border-start-0 border-end-0" placeholder="Min. 8 chars" autocomplete="new-password" required>
+                                            <button type="button" class="input-group-text border-start-0" onclick="togglePasswordVisibility('id_password', this)" aria-label="Toggle password visibility" style="cursor: pointer;">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label for="id_confirm_password" class="form-label small fw-bold text-dark mb-1">Confirm Password</label>
+                                        <div class="input-group input-group-custom">
+                                            <span class="input-group-text border-end-0">
+                                                <i class="bi bi-shield-lock"></i>
+                                            </span>
+                                            <input type="password" id="id_confirm_password" name="confirm_password" minlength="8" class="form-control border-start-0 border-end-0" placeholder="Repeat password" autocomplete="new-password" required>
+                                            <button type="button" class="input-group-text border-start-0" onclick="togglePasswordVisibility('id_confirm_password', this)" aria-label="Toggle password visibility" style="cursor: pointer;">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="mb-4">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="termsCheck" required>
+                                        <label class="form-check-label small text-muted user-select-none" for="termsCheck">
+                                            I agree to the MediVoice AI <a href="#" class="fw-semibold text-decoration-none" style="color: #087f8c;">Terms of Service</a> & <a href="#" class="fw-semibold text-decoration-none" style="color: #087f8c;">Privacy Policy</a>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <button type="submit" class="btn btn-primary-teal w-100 py-2 rounded-3 fs-6 d-flex align-items-center justify-content-center gap-2 mb-3">
+                                    <span>Create Patient Account</span>
+                                    <i class="bi bi-arrow-right"></i>
+                                </button>
+
+                                <div class="text-center text-muted small mt-3">
+                                    Already have an account? 
+                                    <a href="{% url 'login' %}" class="fw-bold text-decoration-none ms-1" style="color: #087f8c;">Login Here</a>
+                                </div>
+
+                                <div class="text-center pt-3 mt-4 border-top text-muted small d-flex align-items-center justify-content-center gap-1" style="font-size: 0.78rem;">
+                                    <i class="bi bi-shield-check text-success fs-6"></i>
+                                    <span>Safe & Encrypted · HIPAA Compliant Portal</span>
+                                </div>
+                            </form>
+
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function togglePasswordVisibility(fieldId, btn) {
+    const field = document.getElementById(fieldId);
+    const icon = btn.querySelector('i');
+    if (field.type === 'password') {
+        field.type = 'text';
+        icon.classList.remove('bi-eye');
+        icon.classList.add('bi-eye-slash');
+    } else {
+        field.type = 'password';
+        icon.classList.remove('bi-eye-slash');
+        icon.classList.add('bi-eye');
+    }
+}
+
+function validatePasswords() {
+    const pwd = document.getElementById('id_password').value;
+    const confirmPwd = document.getElementById('id_confirm_password').value;
+    const alertBox = document.getElementById('passwordMismatchAlert');
+    if (pwd !== confirmPwd) {
+        alertBox.classList.remove('d-none');
+        return false;
+    }
+    alertBox.classList.add('d-none');
+    return true;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+
+{% block title %}About Us - MediVoice AI Smart Healthcare{% endblock %}
+
+{% block content %}
+<style>
+/* ==========================================================================
+   About Page Modern Healthcare Styles
+   ========================================================================== */
+
+.about-hero-section {
+    background: radial-gradient(circle at 10% 20%, rgba(8, 127, 140, 0.08) 0%, transparent 45%),
+                radial-gradient(circle at 90% 80%, rgba(18, 168, 157, 0.08) 0%, transparent 45%),
+                #f4f8fb;
+    padding: 70px 0 60px;
+    position: relative;
+}
+
+.badge-pill-soft {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #e0f5f2;
+    color: #087f8c;
+    border: 1px solid #b9e9e3;
+    padding: 7px 16px;
+    border-radius: 30px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin-bottom: 20px;
+}
+
+.text-gradient-teal {
+    background: linear-gradient(135deg, #087f8c 0%, #065e68 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.mission-card {
+    background: #ffffff;
+    border-radius: 24px;
+    padding: 40px;
+    border: 1px solid rgba(8, 127, 140, 0.12);
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.04);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: all 0.3s ease;
+}
+
+.mission-card:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 20px 50px rgba(8, 127, 140, 0.12);
+    border-color: rgba(8, 127, 140, 0.3);
+}
+
+.mission-icon-box {
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #e0f5f2 0%, #ccfbf1 100%);
+    color: #087f8c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    margin-bottom: 24px;
+}
+
+.pillar-bullet-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.pillar-bullet-icon {
+    color: #087f8c;
+    font-size: 18px;
+    line-height: 1;
+    margin-top: 3px;
+}
+
+.values-card {
+    background: #ffffff;
+    border-radius: 20px;
+    padding: 32px 26px;
+    border: 1px solid #eef2f6;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.03);
+    height: 100%;
+    transition: all 0.25s ease;
+}
+
+.values-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 15px 35px rgba(8, 127, 140, 0.1);
+    border-color: #b9e9e3;
+}
+
+.doctor-quote-box {
+    background: linear-gradient(135deg, #087f8c 0%, #065e68 60%, #183153 100%);
+    border-radius: 26px;
+    color: #ffffff;
+    padding: 50px 40px;
+    box-shadow: 0 20px 50px rgba(8, 127, 140, 0.22);
+}
+</style>
+
+<!-- Hero Section -->
+<section class="about-hero-section">
+    <div class="container">
+        <div class="row align-items-center">
+            
+            <div class="col-lg-8 mx-auto text-center">
+                <div class="badge-pill-soft mx-auto">
+                    <i class="bi bi-info-circle-fill"></i>
+                    <span>ABOUT MEDIVOICE AI HEALTHCARE</span>
+                </div>
+
+                <h1 class="display-5 fw-bold text-dark mb-3" style="letter-spacing: -0.5px;">
+                    Transforming Healthcare Through <br>
+                    <span class="text-gradient-teal">Intelligent Voice Technology</span>
+                </h1>
+
+                <p class="lead text-muted mb-4" style="line-height: 1.8; font-size: 1.15rem;">
+                    MediVoice AI is an intelligent hospital platform engineered to bridge the communication gap between patients and hospital care. By uniting conversational voice AI, autonomous scheduling, and unified digital patient vaults, we make hospital visits seamless, compassionate, and zero-wait.
+                </p>
+
+                <div class="d-flex justify-content-center gap-3">
+                    <a href="{% url 'services' %}" class="btn btn-teal-primary px-4 py-2 rounded-pill fw-bold" style="background: #087f8c; color: white; text-decoration: none;">
+                        Explore Our Services <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                    <a href="{% url 'register' %}" class="btn btn-outline-teal px-4 py-2 rounded-pill fw-bold" style="border: 2px solid #087f8c; color: #087f8c; text-decoration: none;">
+                        Create Patient Account
+                    </a>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</section>
+
+<!-- Vision & Mission Dual Panel Section -->
+<section class="py-5 bg-white">
+    <div class="container py-4">
+        
+        <div class="row g-4">
+            
+            <!-- Mission Card -->
+            <div class="col-lg-6">
+                <div class="mission-card">
+                    <div>
+                        <div class="mission-icon-box">
+                            <i class="bi bi-compass-fill"></i>
+                        </div>
+                        <span class="badge bg-light text-primary border rounded-pill px-3 py-1 fw-bold small mb-2">OUR MISSION</span>
+                        <h3 class="fw-bold text-dark mb-3">Empowering Patients, Supporting Doctors</h3>
+                        <p class="text-muted mb-4" style="line-height: 1.7;">
+                            To eliminate hospital front-desk congestion, abolish long phone waiting queues, and empower every patient with effortless, 24/7 access to medical bookings and clinical histories through natural conversational speech.
+                        </p>
+                        
+                        <div class="pt-2">
+                            <div class="pillar-bullet-item">
+                                <i class="bi bi-check-circle-fill pillar-bullet-icon"></i>
+                                <div>
+                                    <strong class="text-dark">Zero-Friction Access:</strong>
+                                    <span class="text-muted small"> Hands-free voice booking accessible to non-tech-savvy and elderly individuals.</span>
+                                </div>
+                            </div>
+                            <div class="pillar-bullet-item">
+                                <i class="bi bi-check-circle-fill pillar-bullet-icon"></i>
+                                <div>
+                                    <strong class="text-dark">Reduced Front-Desk Workload:</strong>
+                                    <span class="text-muted small"> Autonomous booking triage frees receptionists to assist acute in-person emergencies.</span>
+                                </div>
+                            </div>
+                            <div class="pillar-bullet-item">
+                                <i class="bi bi-check-circle-fill pillar-bullet-icon"></i>
+                                <div>
+                                    <strong class="text-dark">Accurate Hospital Synchronization:</strong>
+                                    <span class="text-muted small"> Instant verification against live specialist rosters and hospital operating hours.</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Vision Card -->
+            <div class="col-lg-6">
+                <div class="mission-card">
+                    <div>
+                        <div class="mission-icon-box">
+                            <i class="bi bi-eye-fill"></i>
+                        </div>
+                        <span class="badge bg-light text-primary border rounded-pill px-3 py-1 fw-bold small mb-2">OUR VISION</span>
+                        <h3 class="fw-bold text-dark mb-3">The Universal AI Voice Layer for Hospitals</h3>
+                        <p class="text-muted mb-4" style="line-height: 1.7;">
+                            We envision modern hospitals where care begins the very instant a patient speaks. No paperwork roadblocks, no missed medications, and no diagnostic silos — only unified, compassionate medical intelligence.
+                        </p>
+
+                        <div class="pt-2">
+                            <div class="pillar-bullet-item">
+                                <i class="bi bi-shield-check pillar-bullet-icon"></i>
+                                <div>
+                                    <strong class="text-dark">HIPAA-Compliant Patient Privacy:</strong>
+                                    <span class="text-muted small"> Bank-grade encryption guarding every prescription, audio command, and visit log.</span>
+                                </div>
+                            </div>
+                            <div class="pillar-bullet-item">
+                                <i class="bi bi-stars pillar-bullet-icon"></i>
+                                <div>
+                                    <strong class="text-dark">Multilingual Care:</strong>
+                                    <span class="text-muted small"> Natural language AI capable of communicating across regional languages comfortably.</span>
+                                </div>
+                            </div>
+                            <div class="pillar-bullet-item">
+                                <i class="bi bi-heart-pulse-fill pillar-bullet-icon text-danger"></i>
+                                <div>
+                                    <strong class="text-dark">End-to-End Care Continuity:</strong>
+                                    <span class="text-muted small"> From initial symptom voice inquiry to visit, follow-up alert, and post-care recovery.</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+</section>
+
+<!-- Core Pillars / Values -->
+<section class="py-5 bg-light">
+    <div class="container py-4">
+        
+        <div class="text-center max-w-700 mx-auto mb-5">
+            <span class="badge-pill-soft mx-auto">
+                <i class="bi bi-layers-fill"></i>
+                <span>WHAT MEDIVOICE AI PROVIDES</span>
+            </span>
+            <h2 class="display-6 fw-bold text-dark mb-3">Architected for Medical Reliability</h2>
+            <p class="text-muted">Four core engineering pillars that make MediVoice AI the trusted assistant for premier healthcare institutions.</p>
+        </div>
+
+        <div class="row g-4">
+            
+            <div class="col-md-6 col-lg-3">
+                <div class="values-card">
+                    <div class="text-teal fs-3 mb-3" style="color: #087f8c;">
+                        <i class="bi bi-mic-fill"></i>
+                    </div>
+                    <h5 class="fw-bold text-dark mb-2">Conversational Voice</h5>
+                    <p class="text-muted small mb-0">
+                        Patients speak naturally without filling tedious forms. The neural voice engine interprets intents and schedules appointments accurately.
+                    </p>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-3">
+                <div class="values-card">
+                    <div class="text-teal fs-3 mb-3" style="color: #087f8c;">
+                        <i class="bi bi-hospital-fill"></i>
+                    </div>
+                    <h5 class="fw-bold text-dark mb-2">Hospital FAQ Engine</h5>
+                    <p class="text-muted small mb-0">
+                        Access real-time department locations, consultation timings, insurance policies, and doctor profiles instantly via voice or chat.
+                    </p>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-3">
+                <div class="values-card">
+                    <div class="text-teal fs-3 mb-3" style="color: #087f8c;">
+                        <i class="bi bi-calendar2-range-fill"></i>
+                    </div>
+                    <h5 class="fw-bold text-dark mb-2">Autonomous Booking</h5>
+                    <p class="text-muted small mb-0">
+                        Direct synchronization with doctor availability tables, shift timings, break intervals, and receptionist approval queues.
+                    </p>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-3">
+                <div class="values-card">
+                    <div class="text-teal fs-3 mb-3" style="color: #087f8c;">
+                        <i class="bi bi-shield-lock-fill"></i>
+                    </div>
+                    <h5 class="fw-bold text-dark mb-2">Security & Privacy</h5>
+                    <p class="text-muted small mb-0">
+                        256-bit encrypted medical record storage ensuring patient confidentiality, audit logging, and compliant role-based access.
+                    </p>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+</section>
+
+<!-- Doctor / Clinical Testimonial -->
+<section class="container py-5 my-2">
+    <div class="doctor-quote-box">
+        <div class="row align-items-center">
+            <div class="col-lg-2 text-center mb-3 mb-lg-0">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-white bg-opacity-25 p-4" style="width: 90px; height: 90px;">
+                    <i class="bi bi-quote fs-1 text-white"></i>
+                </div>
+            </div>
+            <div class="col-lg-10">
+                <p class="fs-5 fst-italic mb-3 text-white text-opacity-90" style="line-height: 1.7;">
+                    "MediVoice AI has radically transformed how patients reach our department. Booking friction is gone, phone queues are down 70%, and doctors receive pre-confirmed visits without scheduling confusion."
+                </p>
+                <div class="d-flex align-items-center gap-3">
+                    <div>
+                        <h6 class="mb-0 fw-bold text-white">Dr. Rajesh K., MD</h6>
+                        <small class="text-white text-opacity-75">Head of Cardiology & Clinical Automation Director</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+{% endblock %}
