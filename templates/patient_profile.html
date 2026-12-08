@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+
+{% block title %}My Profile &amp; Care Records - MediVoice AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <!-- Top Profile Banner -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 text-white" style="background: linear-gradient(135deg, #087f8c 0%, #183153 100%);">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle bg-white text-dark fw-bold d-flex align-items-center justify-content-center shadow-sm" style="width:62px;height:62px;font-size:1.5rem;">
+                    {{ app_user.full_name|slice:":1"|upper }}
+                </div>
+                <div>
+                    <span class="badge bg-white bg-opacity-25 text-white rounded-pill mb-1">{{ patient_profile.patient_code }}</span>
+                    <h3 class="fw-bold mb-0">{{ app_user.full_name }}</h3>
+                    <small class="text-white text-opacity-75">{{ app_user.email }} &nbsp;|&nbsp; <i class="bi bi-telephone me-1"></i>{{ app_user.phone }}</small>
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-light fw-bold rounded-3" data-bs-toggle="modal" data-bs-target="#bookAppointmentModal">
+                    <i class="bi bi-calendar-plus text-primary me-1"></i> Book Appointment
+                </button>
+                <a href="{% url 'logout' %}" class="btn btn-danger fw-bold rounded-3">
+                    <i class="bi bi-box-arrow-right me-1"></i> Log Out
+                </a>
+            </div>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for msg in messages %}
+        <div class="alert alert-{% if msg.tags == 'error' %}danger{% else %}{{ msg.tags|default:'success' }}{% endif %} alert-dismissible fade show rounded-4 shadow-sm mb-4">
+            {{ msg }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Tabs Navigation -->
+    <ul class="nav nav-pills gap-2 mb-4" id="patientProfileTabs" role="tablist">
+        <li class="nav-item">
+            <button class="nav-link active fw-bold rounded-pill px-4" data-bs-toggle="pill" data-bs-target="#tab-visits" type="button">
+                <i class="bi bi-capsule me-1"></i> Visits &amp; Medicines ({{ visits|length }})
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link fw-bold rounded-pill px-4" data-bs-toggle="pill" data-bs-target="#tab-followups" type="button">
+                <i class="bi bi-calendar2-heart me-1"></i> Doctor Follow-Ups ({{ followups|length }})
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link fw-bold rounded-pill px-4" data-bs-toggle="pill" data-bs-target="#tab-reports" type="button">
+                <i class="bi bi-file-earmark-pdf-fill me-1"></i> Medical Reports PDF ({{ reports|length }})
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link fw-bold rounded-pill px-4" data-bs-toggle="pill" data-bs-target="#tab-appts" type="button">
+                <i class="bi bi-calendar-check me-1"></i> My Appointments ({{ appointments|length }})
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link fw-bold rounded-pill px-4" data-bs-toggle="pill" data-bs-target="#tab-edit" type="button">
+                <i class="bi bi-person-gear me-1"></i> Manage Profile
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- 1. Visits & Medicines (Prescriptions) -->
+        <div class="tab-pane fade show active" id="tab-visits">
+            <div class="row g-3">
+                {% for v in visits %}
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <span class="badge bg-info bg-opacity-10 text-info mb-1">{{ v.doctor.department.department_name }}</span>
+                                <h5 class="fw-bold mb-0">{{ v.doctor.user.full_name }}</h5>
+                                <small class="text-muted">Visit Date: {{ v.visit_date|date:"d M Y, h:i A" }}</small>
+                            </div>
+                            <a href="{% url 'download_visit_pdf' v.visit_id %}" class="btn btn-sm btn-outline-danger rounded-3 fw-semibold">
+                                <i class="bi bi-file-earmark-pdf-fill me-1"></i> Prescription PDF
+                            </a>
+                        </div>
+                        <div class="p-3 bg-light rounded-3 small mt-2">
+                            <div><strong>Chief Complaint:</strong> {{ v.chief_complaint|default:"-" }}</div>
+                            <div class="mt-1"><strong>Observations:</strong> {{ v.observations|default:"-" }}</div>
+                            <div class="mt-1"><strong>Diagnosis:</strong> <span class="text-primary fw-bold">{{ v.diagnosis_notes|default:"-" }}</span></div>
+                            <hr class="my-2">
+                            <div class="fw-bold text-success mb-1"><i class="bi bi-capsule-pill me-1"></i>Prescribed Medicines &amp; Treatment:</div>
+                            {% for line in v.formatted_medicines %}
+                                <div class="mb-1">{{ line }}</div>
+                            {% empty %}
+                                <div class="text-muted">No medicines listed.</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm rounded-4 p-5 text-center">
+                        <i class="bi bi-clipboard2-pulse fs-1 text-muted"></i>
+                        <h5 class="fw-bold mt-2">No Doctor Visits Recorded Yet</h5>
+                        <p class="text-muted small mb-0">After your doctor consultation, your diagnosis and prescribed medicines will appear here.</p>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- 2. Follow-Ups -->
+        <div class="tab-pane fade" id="tab-followups">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Follow-Up Date &amp; Time</th>
+                                <th>Doctor</th>
+                                <th>Instructions from Doctor</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for f in followups %}
+                            <tr>
+                                <td class="fw-bold">{{ f.followup_date|date:"d M Y" }} {% if f.followup_time %}• {{ f.followup_time|time:"h:i A" }}{% endif %}</td>
+                                <td>{{ f.doctor.user.full_name }} <small class="text-muted d-block">{{ f.doctor.department.department_name }}</small></td>
+                                <td>{{ f.instructions|default:"Follow up as advised." }}</td>
+                                <td><span class="badge bg-info bg-opacity-10 text-info">{{ f.status }}</span></td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center py-4 text-muted">No follow-up reminders scheduled yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Medical Reports PDF -->
+        <div class="tab-pane fade" id="tab-reports">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Report Title</th>
+                                <th>Type</th>
+                                <th>Date</th>
+                                <th>Findings</th>
+                                <th>Download</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in reports %}
+                            <tr>
+                                <td class="fw-bold">{{ r.report_title }}</td>
+                                <td><span class="badge bg-primary bg-opacity-10 text-primary">{{ r.report_type.type_name }}</span></td>
+                                <td>{{ r.report_date|date:"d M Y"|default:"-" }}</td>
+                                <td><small class="text-muted">{{ r.description|default:"Clinical diagnostic report"|truncatechars:60 }}</small></td>
+                                <td>
+                                    <a href="{% url 'download_report_pdf' r.report_id %}" class="btn btn-sm btn-danger rounded-3">
+                                        <i class="bi bi-download me-1"></i> Download PDF
+                                    </a>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="5" class="text-center py-4 text-muted">No medical reports uploaded yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. My Appointments -->
+        <div class="tab-pane fade" id="tab-appts">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Code</th>
+                                <th>Doctor &amp; Dept</th>
+                                <th>Date &amp; Time</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for a in appointments %}
+                            <tr>
+                                <td class="fw-bold">{{ a.appointment_code }}</td>
+                                <td>{{ a.doctor.user.full_name }} <small class="text-muted d-block">{{ a.department.department_name }}</small></td>
+                                <td>{{ a.appointment_date|date:"d M Y" }} • {{ a.appointment_time|time:"h:i A" }}</td>
+                                <td>{{ a.appointment_type }}</td>
+                                <td><span class="badge bg-primary">{{ a.status }}</span></td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="5" class="text-center py-4 text-muted">No appointments booked yet. Click "Book Appointment" above or ask the AI Assistant!</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. Manage Profile -->
+        <div class="tab-pane fade" id="tab-edit">
+            <div class="card border-0 shadow-sm rounded-4 p-4">
+                <h5 class="fw-bold mb-3">Manage Your Personal &amp; Emergency Details</h5>
+                <form method="POST">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_profile">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Full Name</label>
+                            <input type="text" name="full_name" class="form-control" value="{{ app_user.full_name }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Phone Number (10 Digits Only)</label>
+                            <input type="text" name="phone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}"
+                                value="{{ app_user.phone }}" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Gender</label>
+                            <select name="gender" class="form-select">
+                                <option value="">Select</option>
+                                <option value="Male" {% if patient_profile.gender == 'Male' %}selected{% endif %}>Male</option>
+                                <option value="Female" {% if patient_profile.gender == 'Female' %}selected{% endif %}>Female</option>
+                                <option value="Other" {% if patient_profile.gender == 'Other' %}selected{% endif %}>Other</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Blood Group</label>
+                            <input type="text" name="blood_group" class="form-control" value="{{ patient_profile.blood_group|default:'' }}" placeholder="e.g. O+">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Date of Birth</label>
+                            <input type="date" name="date_of_birth" class="form-control" value="{{ patient_profile.date_of_birth|date:'Y-m-d' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Emergency Contact Name</label>
+                            <input type="text" name="emergency_contact_name" class="form-control" value="{{ patient_profile.emergency_contact_name|default:'' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Emergency Phone (10 Digits Only)</label>
+                            <input type="text" name="emergency_contact_phone" class="form-control" maxlength="10" pattern="[0-9]{10}"
+                                value="{{ patient_profile.emergency_contact_phone|default:'' }}"
+                                oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Address</label>
+                            <textarea name="address" rows="2" class="form-control">{{ patient_profile.address|default:'' }}</textarea>
+                        </div>
+                        <div class="col-12 d-flex justify-content-between align-items-center pt-2">
+                            <a href="{% url 'logout' %}" class="btn btn-outline-danger rounded-3 fw-bold">
+                                <i class="bi bi-box-arrow-right me-1"></i> Log Out
+                            </a>
+                            <button type="submit" class="btn px-4 py-2 rounded-3 fw-bold text-white" style="background:#087f8c;">
+                                <i class="bi bi-save me-1"></i> Save Profile
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Book Appointment Modal -->
+<div class="modal fade" id="bookAppointmentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Book New Appointment</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="book_appointment">
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Select Registered Doctor</label>
+                        <select name="doctor_id" class="form-select" required>
+                            {% for d in doctors %}
+                            <option value="{{ d.doctor_id }}">{{ d.user.full_name }} — {{ d.department.department_name }} (₹{{ d.consultation_fee|default:500 }})</option>
+                            {% empty %}
+                            <option value="">No doctors registered yet</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Preferred Date</label>
+                        <input type="date" name="requested_date" class="form-control" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Preferred Time</label>
+                        <input type="time" name="requested_time" class="form-control" value="10:30" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Consultation Type</label>
+                        <select name="appointment_type" class="form-select">
+                            <option value="In-Person">In-Person</option>
+                            <option value="Online">Online</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Reason / Symptoms</label>
+                        <textarea name="reason_for_visit" rows="2" class="form-control" placeholder="Describe your symptoms..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn text-white fw-bold" style="background:#087f8c;" {% if not doctors %}disabled{% endif %}>Submit Request</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,50 +1,546 @@
+import json
+import re
+from datetime import date, timedelta
+from decimal import Decimal
 
-# from django.shortcuts import render
-from django.shortcuts import render, redirect
-from django.contrib.auth import authenticate, login
+from django.contrib import messages
+from django.contrib.auth.hashers import check_password, make_password
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+
+from accounts.models import DoctorProfile, PatientProfile, ReceptionistProfile, Role, User
+from appointments.models import Appointment
+from assistant.models import AssistantMessage, AssistantSession, IntentCategory
+from config.lookups import ensure_core_lookups
+from config.pdf_utils import generate_medical_pdf
+from hospital.models import Department, HospitalFAQ, HospitalSetting
+from notifications.models import Notification
+from patientcare.models import FollowUp, HealthReport, PatientVisit
+from security.models import UserSession
 
 
-def home(request):
-    return render(request, "home.html")
+def _redirect_by_role(role_name):
+    if role_name == "Admin":
+        return redirect("admin_dashboard")
+    if role_name == "Receptionist":
+        return redirect("receptionist_dashboard")
+    if role_name == "Doctor":
+        return redirect("doctor_dashboard")
+    return redirect("home")
 
 
-def about(request):
-    return render(request, "about.html")
+def _require_patient_user(request):
+    uid = request.session.get("app_user_id")
+    role = request.session.get("app_user_role")
+    if not uid:
+        return None, redirect("login")
+    if role != "Patient":
+        return None, _redirect_by_role(role)
+    user = User.objects.filter(user_id=uid, account_status="Active").first()
+    if not user:
+        request.session.flush()
+        return None, redirect("login")
+    return user, None
 
 
-def services(request):
-    return render(request, 'services.html')
+def root_view(request):
+    uid = request.session.get("app_user_id")
+    role = request.session.get("app_user_role")
+    if uid and role:
+        return _redirect_by_role(role)
+    return login_view(request)
+
 
 def login_view(request):
+    ensure_core_lookups()
+    if request.session.get("app_user_id") and request.session.get("app_user_role"):
+        return _redirect_by_role(request.session.get("app_user_role"))
 
     error = ""
+    if request.method == "POST":
+        email = (request.POST.get("email") or "").strip()
+        password = request.POST.get("password") or ""
+
+        app_user = User.objects.select_related("role").filter(email__iexact=email).first()
+        if not app_user:
+            error = "Account not found. Please register first before logging in."
+        elif not check_password(password, app_user.password_hash):
+            error = "Incorrect password. Please try again."
+        elif app_user.account_status != "Active":
+            error = f"Account is {app_user.account_status}. Please contact hospital administrator."
+        else:
+            request.session["app_user_id"] = app_user.user_id
+            request.session["app_user_name"] = app_user.full_name
+            request.session["app_user_role"] = app_user.role.role_name
+            request.session.set_expiry(60 * 60 * 24 * 30)  # Persist login for 30 days
+            UserSession.objects.create(
+                user=app_user,
+                session_token_hash=f"sess_{app_user.user_id}_{int(timezone.now().timestamp())}",
+                ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
+                user_agent=(request.META.get("HTTP_USER_AGENT") or "")[:490],
+                login_at=timezone.now(),
+                last_activity_at=timezone.now(),
+                expires_at=timezone.now() + timedelta(days=7),
+                session_status="Active",
+            )
+            return _redirect_by_role(app_user.role.role_name)
+
+    return render(request, "login.html", {"error": error})
+
+
+def register_view(request):
+    ensure_core_lookups()
+    if request.session.get("app_user_id") and request.session.get("app_user_role"):
+        return _redirect_by_role(request.session.get("app_user_role"))
+
+    departments = Department.objects.filter(status="Active").order_by("department_name")
+    error = ""
+    form_data = {}
 
     if request.method == "POST":
+        role_name = (request.POST.get("role_name") or "Patient").strip()
+        full_name = (request.POST.get("full_name") or "").strip()
+        phone = (request.POST.get("phone") or "").strip()
+        email = (request.POST.get("email") or "").strip().lower()
+        password = request.POST.get("password") or ""
+        confirm_password = request.POST.get("confirm_password") or ""
+        form_data = {
+            "role_name": role_name,
+            "full_name": full_name,
+            "phone": phone,
+            "email": email,
+        }
 
-        email = request.POST.get("email")
-        password = request.POST.get("password")
-
-        user = authenticate(
-            request,
-            username=email,
-            password=password
-        )
-
-        if user is not None:
-
-            login(request, user)
-
-            return redirect("home")
-
+        if role_name not in ("Patient", "Doctor", "Receptionist", "Admin"):
+            error = "Invalid role selected."
+        elif not full_name:
+            error = "Full name is required."
+        elif not re.fullmatch(r"\d{10}", phone):
+            error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
+        elif len(password) < 8:
+            error = "Password must be at least 8 characters long."
+        elif password != confirm_password:
+            error = "Passwords do not match."
+        elif User.objects.filter(email__iexact=email).exists():
+            error = "An account with this email already exists. Please login."
+        elif User.objects.filter(phone=phone).exists():
+            error = "An account with this 10-digit phone number already exists."
         else:
+            role_obj = get_object_or_404(Role, role_name=role_name)
+            user = User.objects.create(
+                role=role_obj,
+                full_name=full_name,
+                email=email,
+                phone=phone,
+                password_hash=make_password(password),
+                account_status="Active",
+                email_verified=True,
+            )
 
-            error = "Invalid email or password"
+            if role_name == "Patient":
+                PatientProfile.objects.create(
+                    user=user,
+                    patient_code=f"PAT-{1000 + user.user_id}",
+                    gender=(request.POST.get("gender") or "").strip() or None,
+                    blood_group=(request.POST.get("blood_group") or "").strip() or None,
+                    date_of_birth=request.POST.get("date_of_birth") or None,
+                )
+            elif role_name == "Doctor":
+                dept = get_object_or_404(Department, department_id=request.POST.get("department_id"))
+                DoctorProfile.objects.create(
+                    user=user,
+                    department=dept,
+                    doctor_code=f"DOC-{100 + user.user_id}",
+                    qualification=(request.POST.get("qualification") or "MBBS, MD").strip(),
+                    specialization=(request.POST.get("specialization") or "Consultant").strip(),
+                    experience_years=int(request.POST.get("experience_years") or 1),
+                    consultation_fee=Decimal(request.POST.get("consultation_fee") or "500"),
+                )
+            elif role_name == "Receptionist":
+                ReceptionistProfile.objects.create(
+                    user=user,
+                    employee_code=f"REC-{200 + user.user_id}",
+                    joining_date=date.today(),
+                    designation=(request.POST.get("designation") or "Front Desk Coordinator").strip(),
+                )
+
+            messages.success(request, f"{role_name} registration successful! Please login to continue.")
+            return redirect("login")
 
     return render(
         request,
-        "login.html",
-        {"error": error}
+        "register.html",
+        {"error": error, "departments": departments, "form_data": form_data},
     )
 
-def register_view(request):
-    return render(request, "register.html") 
+
+def logout_view(request):
+    uid = request.session.get("app_user_id")
+    if uid:
+        UserSession.objects.filter(user_id=uid, session_status="Active").update(
+            session_status="Logged Out", logout_at=timezone.now()
+        )
+    request.session.flush()
+    messages.success(request, "You have been logged out safely.")
+    return redirect("login")
+
+
+def home(request):
+    user, redir = _require_patient_user(request)
+    if redir:
+        return redir
+    return render(request, "home.html", {"current_user": user})
+
+
+def about(request):
+    user, redir = _require_patient_user(request)
+    if redir:
+        return redir
+    return render(request, "about.html", {"current_user": user})
+
+
+def services(request):
+    user, redir = _require_patient_user(request)
+    if redir:
+        return redir
+    return render(request, "services.html", {"current_user": user})
+
+
+def contact_view(request):
+    user, redir = _require_patient_user(request)
+    if redir:
+        return redir
+    hospital_setting = HospitalSetting.objects.first()
+    if request.method == "POST":
+        subject = (request.POST.get("subject") or "Patient Inquiry").strip()
+        msg_body = (request.POST.get("message") or "").strip()
+        admin_or_rec = User.objects.filter(role__role_name__in=["Admin", "Receptionist"]).first()
+        if admin_or_rec:
+            Notification.objects.create(
+                user=admin_or_rec,
+                notification_type="Contact Inquiry",
+                title=f"Patient Inquiry: {subject}",
+                message=f"From {user.full_name} ({user.phone}): {msg_body}",
+                channel="InApp",
+                delivery_status="Sent",
+                sent_at=timezone.now(),
+            )
+        messages.success(request, "Your message has been sent to the hospital reception desk.")
+        return redirect("contact")
+    return render(request, "contact.html", {"current_user": user, "hospital_setting": hospital_setting})
+
+
+def patient_profile(request):
+    user, redir = _require_patient_user(request)
+    if redir:
+        return redir
+
+    patient_profile, _ = PatientProfile.objects.get_or_create(
+        user=user,
+        defaults={"patient_code": f"PAT-{1000 + user.user_id}"},
+    )
+
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        if action == "update_profile":
+            phone = (request.POST.get("phone") or "").strip()
+            em_phone = (request.POST.get("emergency_contact_phone") or "").strip()
+            if not re.fullmatch(r"\d{10}", phone):
+                messages.error(request, "Phone number must be exactly 10 digits (numbers only).")
+            elif em_phone and not re.fullmatch(r"\d{10}", em_phone):
+                messages.error(request, "Emergency contact phone must be exactly 10 digits (numbers only).")
+            elif User.objects.filter(phone=phone).exclude(user_id=user.user_id).exists():
+                messages.error(request, "This phone number is already used by another account.")
+            else:
+                user.full_name = (request.POST.get("full_name") or user.full_name).strip()
+                user.phone = phone
+                user.save()
+                request.session["app_user_name"] = user.full_name
+
+                patient_profile.gender = (request.POST.get("gender") or "").strip() or None
+                patient_profile.blood_group = (request.POST.get("blood_group") or "").strip() or None
+                patient_profile.date_of_birth = request.POST.get("date_of_birth") or None
+                patient_profile.address = (request.POST.get("address") or "").strip() or None
+                patient_profile.emergency_contact_name = (request.POST.get("emergency_contact_name") or "").strip() or None
+                patient_profile.emergency_contact_phone = em_phone or None
+                patient_profile.save()
+                messages.success(request, "Profile updated successfully.")
+            return redirect("patient_profile")
+
+        elif action == "book_appointment":
+            doc = get_object_or_404(DoctorProfile, doctor_id=request.POST.get("doctor_id"))
+            req_date = request.POST.get("requested_date") or str(date.today())
+            req_time = request.POST.get("requested_time") or "10:30"
+            code = f"APT-{date.today().year}-{Appointment.objects.count() + 101}"
+            Appointment.objects.create(
+                appointment_code=code,
+                patient=patient_profile,
+                doctor=doc,
+                department=doc.department,
+                requested_date=req_date,
+                requested_time=req_time,
+                appointment_date=req_date,
+                appointment_time=req_time,
+                appointment_type=request.POST.get("appointment_type", "In-Person"),
+                request_source="Text",
+                status="Pending",
+                reason_for_visit=(request.POST.get("reason_for_visit") or "").strip(),
+            )
+            messages.success(request, f"Appointment request {code} submitted! Reception desk will confirm shortly.")
+            return redirect("patient_profile")
+
+    appointments = Appointment.objects.select_related("doctor__user", "department").filter(patient=patient_profile).order_by("-appointment_date", "-appointment_time")
+    visits_qs = list(PatientVisit.objects.select_related("doctor__user", "doctor__department", "appointment").filter(patient=patient_profile).order_by("-visit_date"))
+    for v in visits_qs:
+        v.formatted_medicines = _format_prescription_lines(v.treatment_notes)
+    followups = FollowUp.objects.select_related("doctor__user", "doctor__department").filter(patient=patient_profile).order_by("followup_date")
+    reports = HealthReport.objects.select_related("report_type", "visit").filter(patient=patient_profile).order_by("-report_date", "-uploaded_at")
+    doctors = DoctorProfile.objects.select_related("user", "department").filter(user__account_status="Active").order_by("user__full_name")
+
+    return render(
+        request,
+        "patient_profile.html",
+        {
+            "app_user": user,
+            "patient_profile": patient_profile,
+            "appointments": appointments,
+            "visits": visits_qs,
+            "followups": followups,
+            "reports": reports,
+            "doctors": doctors,
+        },
+    )
+
+
+def _format_prescription_lines(treatment_notes):
+    if not treatment_notes:
+        return ["No medicines listed."]
+    try:
+        items = json.loads(treatment_notes)
+        if isinstance(items, list):
+            out = []
+            for idx, m in enumerate(items, 1):
+                name = m.get("name", "-")
+                dosage = m.get("dosage", "-")
+                freq = m.get("frequency", "-")
+                dur = m.get("duration", "-")
+                food = m.get("food", "-")
+                instr = m.get("instructions", "")
+                out.append(f"{idx}. {name} | Dosage: {dosage} | {freq} | {dur} | {food}")
+                if instr:
+                    out.append(f"   Note: {instr}")
+            return out or ["No medicines listed."]
+    except Exception:
+        pass
+    return [treatment_notes]
+
+
+def _get_logged_in_user(request):
+    uid = request.session.get("app_user_id")
+    if not uid:
+        return None
+    return User.objects.select_related("role").filter(user_id=uid, account_status="Active").first()
+
+
+def download_visit_pdf(request, visit_id):
+    cur_user = _get_logged_in_user(request)
+    if not cur_user:
+        return redirect("login")
+
+    qs = PatientVisit.objects.select_related("patient__user", "doctor__user", "doctor__department", "appointment")
+    if cur_user.role.role_name == "Patient":
+        visit = get_object_or_404(qs, visit_id=visit_id, patient__user=cur_user)
+    elif cur_user.role.role_name in ("Doctor", "Admin"):
+        visit = get_object_or_404(qs, visit_id=visit_id)
+    else:
+        return redirect("login")
+
+    lines = [
+        f"Appointment Code: {visit.appointment.appointment_code}",
+        f"Patient Name: {visit.patient.user.full_name} ({visit.patient.patient_code})",
+        f"Phone: {visit.patient.user.phone}",
+        f"Doctor: {visit.doctor.user.full_name} ({visit.doctor.department.department_name})",
+        f"Visit Date: {visit.visit_date.strftime('%d %b %Y, %I:%M %p')}",
+        "------------------------------------------------------------------",
+        f"Symptoms / Chief Complaint: {visit.chief_complaint or '-'}",
+        f"Clinical Observations: {visit.observations or '-'}",
+        f"Diagnosis: {visit.diagnosis_notes or '-'}",
+        f"Doctor Notes: {visit.clinical_notes or '-'}",
+        "",
+        "PRESCRIBED MEDICINES & TREATMENT:",
+        *_format_prescription_lines(visit.treatment_notes),
+    ]
+    pdf_bytes = generate_medical_pdf("Clinical Visit & Prescription Summary", "Official Patient Prescription Document", lines)
+    resp = HttpResponse(pdf_bytes, content_type="application/pdf")
+    resp["Content-Disposition"] = f'attachment; filename="prescription_{visit.visit_id}.pdf"'
+    return resp
+
+
+def download_report_pdf(request, report_id):
+    cur_user = _get_logged_in_user(request)
+    if not cur_user:
+        return redirect("login")
+
+    qs = HealthReport.objects.select_related("patient__user", "report_type", "uploaded_by")
+    if cur_user.role.role_name == "Patient":
+        rep = get_object_or_404(qs, report_id=report_id, patient__user=cur_user)
+    elif cur_user.role.role_name in ("Doctor", "Admin"):
+        rep = get_object_or_404(qs, report_id=report_id)
+    else:
+        return redirect("login")
+
+    lines = [
+        f"Report Title: {rep.report_title}",
+        f"Report Category: {rep.report_type.type_name}",
+        f"Patient Name: {rep.patient.user.full_name} ({rep.patient.patient_code})",
+        f"Phone: {rep.patient.user.phone}",
+        f"Report Date: {rep.report_date.strftime('%d %b %Y') if rep.report_date else '-'}",
+        f"Uploaded By: {rep.uploaded_by.full_name}",
+        f"Status: {rep.file_type}",
+        "------------------------------------------------------------------",
+        "DIAGNOSTIC FINDINGS & DOCTOR REMARKS:",
+        rep.description or "No additional clinical notes.",
+    ]
+    pdf_bytes = generate_medical_pdf(f"Medical Report: {rep.report_title}", f"Category: {rep.report_type.type_name}", lines)
+    resp = HttpResponse(pdf_bytes, content_type="application/pdf")
+    resp["Content-Disposition"] = f'attachment; filename="report_{rep.report_id}.pdf"'
+    return resp
+
+
+def _match_health_guidance(q: str):
+    health_rules = [
+        (("fever", "bukhar", "temperature", "viral", "chills"), "General Medicine",
+         "For mild fever: stay well hydrated (water, ORS, soups), take adequate rest, wear light clothes, and monitor temperature every 4-6 hours. Seek immediate care if fever exceeds 103 F, lasts >3 days, or comes with breathing difficulty or severe weakness."),
+        (("cold", "cough", "khansi", "jukam", "sore throat", "flu", "throat"), "General Medicine",
+         "For cold & cough: drink warm fluids/ginger-honey water, do warm saline gargles 2-3 times daily, and try steam inhalation. Consult a doctor if cough persists beyond 7 days or if you notice chest pain/shortness of breath."),
+        (("headache", "migraine", "sir dard", "sar dard", "dizzy", "dizziness"), "Neurology",
+         "For headache/migraine: rest in a quiet, dimly lit room, drink plenty of water, and limit screen strain. Consult Neurology immediately if headache is sudden/severe, or accompanied by vision changes, vomiting, or numbness."),
+        (("chest pain", "heart", "bp", "blood pressure", "hypertension", "palpitation", "breath"), "Cardiology",
+         "Heart/BP Note: Monitor blood pressure calmly while seated and avoid excess salt or exertion. URGENT: If you experience crushing chest pain, sweating, left arm/jaw pain, or severe breathlessness, visit Emergency / Cardiology immediately."),
+        (("stomach", "acidity", "gas", "pet dard", "vomit", "diarrhea", "ulcer", "digestion"), "General Medicine",
+         "For stomach/acidity issues: eat small bland meals (khichdi, curd, banana), stay hydrated with ORS, and avoid spicy/fried food or lying down right after eating. See a doctor if pain is sharp/severe or persists >24 hours."),
+        (("sugar", "diabetes", "insulin", "glucose"), "General Medicine",
+         "Diabetes Care: Track fasting and post-meal glucose regularly, follow balanced high-fiber low-sugar meals, take prescribed medicines on time, and stay physically active (30 min brisk walk daily)."),
+        (("skin", "rash", "allergy", "itching", "khujli", "acne", "eczema"), "Dermatology",
+         "Skin Care: Avoid scratching, use mild fragrance-free cleansers, and keep the area clean and dry. Consult Dermatology before applying steroid creams, or urgently if rash spreads with swelling/breathing trouble."),
+        (("bone", "joint", "knee", "back pain", "fracture", "neck", "ortho", "sprain"), "Orthopedics",
+         "Bone & Joint Care: Rest the affected joint, apply an ice pack for acute swelling (15 mins), and maintain good posture. Visit Orthopedics if there is severe swelling, inability to bear weight, or pain after injury."),
+        (("child", "baby", "kid", "pediatric", "baccha", "vaccination", "vaccine"), "Pediatrics",
+         "Child Care: Keep children well hydrated and monitor fever/activity closely. Seek Pediatrics care promptly if a young child is lethargic, refusing fluids, or has high fever/breathing fast."),
+        (("diet", "sleep", "stress", "water", "nutrition", "exercise", "health", "wellness", "healthy"), "General Medicine",
+         "Daily Wellness Tip: Drink 2.5-3L water daily, eat balanced protein + seasonal vegetables, sleep 7-8 hours consistently, and aim for 30 minutes of daily moderate movement."),
+    ]
+    for keywords, dept_name, advice in health_rules:
+        if any(k in q for k in keywords):
+            return dept_name, advice
+    return None, None
+
+
+def assistant_api(request):
+    user, redir = _require_patient_user(request)
+    if redir:
+        return JsonResponse({"reply": "Please login to use MediVoice AI Assistant."}, status=401)
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except Exception:
+        payload = {}
+    text = (payload.get("message") or "").strip()
+    channel = payload.get("channel", "Text")
+    if channel not in ("Voice", "Text"):
+        channel = "Text"
+    if not text:
+        return JsonResponse({"reply": "Please share your health or hospital question so I can assist."})
+
+    q = text.lower()
+    patient_profile = PatientProfile.objects.filter(user=user).first()
+    setting = HospitalSetting.objects.first()
+    docs = DoctorProfile.objects.select_related("user", "department").filter(user__account_status="Active")
+    depts = Department.objects.filter(status="Active").order_by("department_name")
+
+    intent_name = "hospital_faq"
+    reply = ""
+
+    # 1. Check Patient's own medical records / appointments / reports / medicines / follow-ups
+    if any(w in q for w in ("my ", "report", "pdf", "medicine", "prescription", "follow", "visit", "status")) and not any(w in q for w in ("book", "emergency")):
+        intent_name = "fetch_report"
+        appt_cnt = Appointment.objects.filter(patient=patient_profile).count() if patient_profile else 0
+        vis_cnt = PatientVisit.objects.filter(patient=patient_profile).count() if patient_profile else 0
+        fu_qs = FollowUp.objects.filter(patient=patient_profile, status__in=["Upcoming", "Due"]).order_by("followup_date") if patient_profile else []
+        rep_cnt = HealthReport.objects.filter(patient=patient_profile).count() if patient_profile else 0
+        next_fu = f" Next follow-up: {fu_qs[0].followup_date.strftime('%d %b %Y')} ({fu_qs[0].instructions})." if fu_qs else ""
+        reply = f"Your Care Summary ({user.full_name}): {appt_cnt} appointment(s), {vis_cnt} doctor visit(s)/prescription(s), {len(fu_qs)} upcoming follow-up(s), and {rep_cnt} downloadable PDF report(s). Open your Profile page to view medicines or download PDFs!{next_fu}"
+
+    # 2. Check General Health Questions
+    elif _match_health_guidance(q)[0] is not None:
+        intent_name = "general_health"
+        rec_dept, advice = _match_health_guidance(q)
+        dept_docs = docs.filter(department__department_name__iexact=rec_dept)
+        if dept_docs.exists():
+            doc_str = ", ".join(f"{d.user.full_name} (Fee ₹{d.consultation_fee or 500})" for d in dept_docs[:3])
+            reply = f"{advice} Recommended Department: {rec_dept}. Available specialist(s): {doc_str}. (Note: For accurate diagnosis, always consult our doctor.)"
+        else:
+            reply = f"{advice} Recommended Department: {rec_dept}. You can book an appointment with a specialist in your Profile."
+
+    # 3. Appointment Booking queries
+    elif any(w in q for w in ("book", "appointment", "schedule", "slot")):
+        intent_name = "book_appointment"
+        if docs.exists():
+            doc_names = ", ".join(f"{d.user.full_name} ({d.department.department_name})" for d in docs[:5])
+            reply = f"You can book an appointment anytime from Profile -> Book Appointment! Registered doctors: {doc_names}."
+        else:
+            reply = "You can book appointments from your Profile page once doctors register on MediVoice AI."
+
+    # 4. Hospital Departments, Doctors, Timings, Contact, Emergency
+    elif any(w in q for w in ("hospital", "department", "doctor", "specialist", "timing", "time", "hour", "emergency", "address", "contact", "phone", "service", "location", "fee")):
+        intent_name = "doctor_timings"
+        hosp_name = setting.hospital_name if setting else "MediVoice AI Hospital"
+        hours = f"{setting.opening_time.strftime('%I:%M %p')} - {setting.closing_time.strftime('%I:%M %p')} ({setting.working_days or 'Mon-Sat'})" if setting and setting.opening_time and setting.closing_time else "Mon-Sat OPD Hours (Emergency 24/7)"
+        emerg = setting.emergency_contact if setting and setting.emergency_contact else (setting.contact_number if setting and setting.contact_number else "Visit Contact Us page")
+        dept_list = ", ".join(d.department_name for d in depts)
+        doc_list = ", ".join(f"{d.user.full_name} ({d.department.department_name}, ₹{d.consultation_fee or 500})" for d in docs[:5]) if docs.exists() else "No doctors registered yet"
+        reply = f"{hosp_name} | OPD: {hours} | Emergency: {emerg}. Departments: {dept_list}. Doctors: {doc_list}."
+
+    else:
+        # Match Hospital FAQs dynamically
+        matched_faq = None
+        for faq in HospitalFAQ.objects.filter(status="Active"):
+            kws = [k.strip().lower() for k in (faq.keywords or "").split(",") if k.strip()]
+            if any(k in q for k in kws) or any(word in faq.question.lower() for word in q.split() if len(word) > 3):
+                matched_faq = faq
+                break
+        if matched_faq:
+            reply = matched_faq.answer
+        else:
+            reply = (
+                f"Hello {user.full_name}! I can answer normal health questions (fever, headache, BP, stomach, skin, diet, etc.) "
+                f"AND all hospital queries (departments, doctors, timings, emergency info, or your medicines, follow-ups & PDF reports). What would you like to ask?"
+            )
+
+    session = AssistantSession.objects.filter(user=user, channel=channel, session_status="Active").first()
+    if not session:
+        session = AssistantSession.objects.create(
+            session_code=f"SES-{user.user_id}-{int(timezone.now().timestamp())}",
+            user=user,
+            channel=channel,
+            session_status="Active",
+        )
+    intent_obj = IntentCategory.objects.filter(intent_name=intent_name).first()
+    AssistantMessage.objects.create(
+        session=session,
+        sender_type="User",
+        message_text=text,
+        intent=intent_obj,
+        confidence_score=Decimal("0.9500"),
+    )
+    AssistantMessage.objects.create(
+        session=session,
+        sender_type="Assistant",
+        message_text=reply,
+        intent=intent_obj,
+        confidence_score=Decimal("0.9800"),
+    )
+    return JsonResponse({"reply": reply})

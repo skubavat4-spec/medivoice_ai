@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Clinical Dashboard — MediVoice AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        :root {
+            --doc-teal: #087f8c;
+            --doc-teal-dark: #065b64;
+            --doc-emerald: #0d9488;
+            --doc-navy: #0f2942;
+            --doc-bg: #f1f6f9;
+            --doc-border: #e2e8f0;
+            --sidebar-w: 270px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+            background: var(--doc-bg);
+            color: #183153;
+            overflow-x: hidden;
+        }
+        .doc-sidebar {
+            position: fixed; top: 0; left: 0; bottom: 0; width: var(--sidebar-w);
+            background: linear-gradient(180deg, #0b1f33 0%, #0f2942 55%, #065b64 100%);
+            color: #fff; z-index: 1040; display: flex; flex-direction: column;
+            transition: transform 0.28s ease;
+            box-shadow: 4px 0 24px rgba(15, 23, 42, 0.16);
+        }
+        .doc-brand {
+            padding: 1.15rem 1.25rem;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        .doc-nav-scroll { flex: 1; overflow-y: auto; padding: 0.75rem 0.7rem; }
+        .doc-group-label {
+            font-size: 0.66rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.08em; color: rgba(255,255,255,0.45);
+            padding: 0.75rem 0.8rem 0.3rem;
+        }
+        .doc-nav-btn {
+            width: 100%; border: none; background: transparent;
+            color: rgba(255,255,255,0.8); padding: 0.58rem 0.85rem; margin-bottom: 0.18rem;
+            border-radius: 10px; display: flex; align-items: center; justify-content: space-between;
+            font-size: 0.86rem; font-weight: 600; text-align: left; cursor: pointer; transition: all 0.2s;
+        }
+        .doc-nav-btn .nav-left { display: flex; align-items: center; gap: 0.65rem; }
+        .doc-nav-btn i { font-size: 1rem; color: #5eead4; width: 18px; text-align: center; }
+        .doc-nav-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .doc-nav-btn.active {
+            background: linear-gradient(135deg, #087f8c, #12a89d);
+            color: #fff; box-shadow: 0 5px 15px rgba(8,127,140,0.35);
+        }
+        .doc-nav-btn.active i { color: #fff; }
+        .doc-sidebar-footer { padding: 0.9rem 1rem; border-top: 1px solid rgba(255,255,255,0.1); }
+        .doc-main { margin-left: var(--sidebar-w); min-height: 100vh; display: flex; flex-direction: column; }
+        .doc-topbar {
+            position: sticky; top: 0; z-index: 1020;
+            background: rgba(255,255,255,0.94); backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--doc-border);
+            padding: 0.8rem 1.75rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+        }
+        .doc-content { padding: 1.5rem 1.75rem 3rem; flex: 1; }
+        .doc-card {
+            background: #fff; border: 1px solid var(--doc-border);
+            border-radius: 16px; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+        }
+        .doc-kpi { cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; }
+        .doc-kpi:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(8,127,140,0.12); }
+        .btn-teal { background: linear-gradient(135deg, #087f8c, #065b64); color: #fff; border: none; font-weight: 600; }
+        .btn-teal:hover { background: linear-gradient(135deg, #0a8e9d, #087582); color: #fff; }
+        .section-pane { display: none; animation: fadeIn 0.2s ease; }
+        .section-pane.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        .filter-pill {
+            border: 1px solid var(--doc-border); background: #fff; color: #475569;
+            font-size: 0.81rem; font-weight: 600; padding: 0.4rem 0.9rem; border-radius: 50px; cursor: pointer;
+        }
+        .filter-pill.active, .filter-pill:hover { background: #087f8c; color: #fff; border-color: #087f8c; }
+        .chart-box { position: relative; height: 250px; width: 100%; }
+        .doc-avatar-img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 2px solid #12a89d; }
+        .sidebar-backdrop { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.5); z-index: 1035; }
+        @media (max-width: 991.98px) {
+            .doc-sidebar { transform: translateX(-100%); }
+            .doc-sidebar.show { transform: translateX(0); }
+            .sidebar-backdrop.show { display: block; }
+            .doc-main { margin-left: 0; }
+            .doc-content { padding: 1rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleSidebar(false)"></div>
+
+<!-- SIDEBAR (12 SECTIONS) -->
+<aside class="doc-sidebar" id="docSidebar">
+    <div class="doc-brand">
+        <div class="d-flex align-items-center gap-2">
+            <span class="rounded-3 d-inline-flex align-items-center justify-content-center" style="width:34px;height:34px;background:linear-gradient(135deg,#12a89d,#087f8c);">
+                <i class="bi bi-heart-pulse-fill"></i>
+            </span>
+            <div>
+                <div class="fw-bold lh-1">MediVoice MD</div>
+                <small class="text-info" style="font-size:0.65rem;">DOCTOR PORTAL</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="doc-nav-scroll">
+        <div class="doc-group-label">Overview &amp; Queue</div>
+        <button class="doc-nav-btn" data-section="overview" onclick="switchSection('overview')">
+            <span class="nav-left"><i class="bi bi-grid-1x2-fill"></i> Dashboard Overview</span>
+        </button>
+        <button class="doc-nav-btn" data-section="appointments" onclick="switchSection('appointments')">
+            <span class="nav-left"><i class="bi bi-calendar2-check-fill"></i> My Appointments</span>
+            <span class="badge bg-info text-dark rounded-pill" style="font-size:0.68rem;">{{ kpis.today_appointments }}</span>
+        </button>
+        <button class="doc-nav-btn" data-section="patients" onclick="switchSection('patients')">
+            <span class="nav-left"><i class="bi bi-people-fill"></i> My Patients</span>
+        </button>
+
+        <div class="doc-group-label">Clinical Care</div>
+        <button class="doc-nav-btn" data-section="medical-reports" onclick="switchSection('medical-reports')">
+            <span class="nav-left"><i class="bi bi-clipboard2-pulse-fill"></i> Medical Reports</span>
+        </button>
+        <button class="doc-nav-btn" data-section="consultation" onclick="switchSection('consultation')">
+            <span class="nav-left"><i class="bi bi-stethoscope"></i> Patient Consultation</span>
+        </button>
+        <button class="doc-nav-btn" data-section="prescriptions" onclick="switchSection('prescriptions')">
+            <span class="nav-left"><i class="bi bi-capsule-pill"></i> Prescription Mgmt</span>
+        </button>
+        <button class="doc-nav-btn" data-section="followups" onclick="switchSection('followups')">
+            <span class="nav-left"><i class="bi bi-calendar2-heart-fill"></i> Follow-up Mgmt</span>
+            {% if kpis.pending_followups > 0 %}
+            <span class="badge bg-warning text-dark rounded-pill" style="font-size:0.68rem;">{{ kpis.pending_followups }}</span>
+            {% endif %}
+        </button>
+        <button class="doc-nav-btn" data-section="lab-tests" onclick="switchSection('lab-tests')">
+            <span class="nav-left"><i class="bi bi-eyedropper"></i> Lab Test Requests</span>
+        </button>
+
+        <div class="doc-group-label">Schedule &amp; System</div>
+        <button class="doc-nav-btn" data-section="schedule" onclick="switchSection('schedule')">
+            <span class="nav-left"><i class="bi bi-clock-history"></i> My Schedule</span>
+        </button>
+        <button class="doc-nav-btn" data-section="notifications" onclick="switchSection('notifications')">
+            <span class="nav-left"><i class="bi bi-bell-fill"></i> Notifications</span>
+            {% if kpis.unread_notifications > 0 %}
+            <span class="badge bg-danger rounded-pill" style="font-size:0.68rem;">{{ kpis.unread_notifications }}</span>
+            {% endif %}
+        </button>
+        <button class="doc-nav-btn" data-section="reports" onclick="switchSection('reports')">
+            <span class="nav-left"><i class="bi bi-bar-chart-line-fill"></i> Clinical Reports</span>
+        </button>
+        <button class="doc-nav-btn" data-section="settings" onclick="switchSection('settings')">
+            <span class="nav-left"><i class="bi bi-person-gear"></i> Profile &amp; Settings</span>
+        </button>
+    </div>
+
+    <div class="doc-sidebar-footer">
+        <a href="{% url 'logout' %}" class="btn btn-danger btn-sm w-100 fw-bold rounded-3">
+            <i class="bi bi-box-arrow-right me-1"></i> Log Out
+        </a>
+    </div>
+</aside>
+
+<!-- MAIN WORKSPACE -->
+<div class="doc-main">
+    <header class="doc-topbar">
+        <div class="d-flex align-items-center gap-3">
+            <button class="btn btn-light border d-lg-none" onclick="toggleSidebar(true)"><i class="bi bi-list fs-5"></i></button>
+            <div>
+                <h5 class="mb-0 fw-bold" id="topbarTitle">Dashboard Overview</h5>
+                <small class="text-muted d-none d-sm-inline" id="topbarSubtitle">{{ doctor_profile.department.department_name }} • {{ doctor_profile.specialization }}</small>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-3">
+            <div class="input-group input-group-sm d-none d-md-flex" style="width:220px;">
+                <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" id="docQuickSearch" class="form-control bg-light border-start-0" placeholder="Quick search...">
+            </div>
+
+            <button class="btn btn-light border btn-sm position-relative rounded-circle p-2" onclick="switchSection('notifications')">
+                <i class="bi bi-bell-fill text-secondary"></i>
+                {% if kpis.unread_notifications > 0 %}
+                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size:0.6rem;">{{ kpis.unread_notifications }}</span>
+                {% endif %}
+            </button>
+
+            <div class="d-flex align-items-center gap-2 ps-2 border-start" style="cursor:pointer;" onclick="switchSection('settings')">
+                {% if doc_user.profile_image %}
+                <img src="{{ doc_user.profile_image }}" alt="Doctor" class="doc-avatar-img">
+                {% else %}
+                <div class="rounded-circle text-white fw-bold d-flex align-items-center justify-content-center" style="width:38px;height:38px;background:#087f8c;">
+                    {{ doc_user.full_name|slice:":1"|upper }}
+                </div>
+                {% endif %}
+                <div class="d-none d-xl-block lh-sm">
+                    <div class="fw-bold small">{{ doc_user.full_name }}</div>
+                    <small class="text-muted" style="font-size:0.72rem;">{{ doctor_profile.doctor_code }}</small>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="doc-content">
+        {% if messages %}
+            {% for msg in messages %}
+            <div class="alert alert-{% if msg.tags == 'error' %}danger{% else %}{{ msg.tags|default:'success' }}{% endif %} alert-dismissible fade show rounded-4 border-0 shadow-sm mb-3">
+                {{ msg }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- 1. DASHBOARD OVERVIEW -->
+        <section id="section-overview" class="section-pane">
+            <div class="p-4 rounded-4 text-white mb-4" style="background:linear-gradient(135deg,#0b3a4a,#087f8c,#12a89d);">
+                <div class="row align-items-center">
+                    <div class="col-lg-8">
+                        <span class="badge bg-white bg-opacity-25 rounded-pill mb-2">{{ doctor_profile.department.department_name }} • {{ doctor_profile.qualification }}</span>
+                        <h3 class="fw-bold mb-1">Welcome, {{ doc_user.full_name }}!</h3>
+                        <p class="mb-0 small opacity-75">Today is {{ today_date|date:"l, d M Y" }}. You have {{ kpis.today_appointments }} appointment(s) today and {{ kpis.pending_consultations }} pending consultation(s).</p>
+                    </div>
+                    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+                        <button class="btn btn-light fw-bold rounded-3 me-2" onclick="switchSection('consultation')">Start Consultation</button>
+                        <button class="btn btn-outline-light rounded-3" onclick="switchSection('prescriptions')">Prescriptions</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6 Required Overview KPI Cards -->
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-4 col-xl-2"><div class="doc-card doc-kpi p-3 h-100" onclick="switchSection('patients')"><small class="text-muted fw-semibold">Assigned Patients</small><h3 class="fw-bold mb-0 mt-1">{{ kpis.assigned_patients }}</h3></div></div>
+                <div class="col-6 col-md-4 col-xl-2"><div class="doc-card doc-kpi p-3 h-100" onclick="switchSection('appointments')"><small class="text-muted fw-semibold">Today's Appts</small><h3 class="fw-bold mb-0 mt-1 text-primary">{{ kpis.today_appointments }}</h3></div></div>
+                <div class="col-6 col-md-4 col-xl-2"><div class="doc-card doc-kpi p-3 h-100" onclick="switchSection('appointments')"><small class="text-muted fw-semibold">Upcoming Appts</small><h3 class="fw-bold mb-0 mt-1 text-info">{{ kpis.upcoming_appointments }}</h3></div></div>
+                <div class="col-6 col-md-4 col-xl-2"><div class="doc-card doc-kpi p-3 h-100" onclick="switchSection('consultation')"><small class="text-muted fw-semibold">Pending Consults</small><h3 class="fw-bold mb-0 mt-1 text-warning">{{ kpis.pending_consultations }}</h3></div></div>
+                <div class="col-6 col-md-4 col-xl-2"><div class="doc-card doc-kpi p-3 h-100" onclick="switchSection('consultation')"><small class="text-muted fw-semibold">Completed Consults</small><h3 class="fw-bold mb-0 mt-1 text-success">{{ kpis.completed_consultations }}</h3></div></div>
+                <div class="col-6 col-md-4 col-xl-2"><div class="doc-card doc-kpi p-3 h-100" onclick="switchSection('followups')"><small class="text-muted fw-semibold">Pending Follow-ups</small><h3 class="fw-bold mb-0 mt-1 text-danger">{{ kpis.pending_followups }}</h3></div></div>
+            </div>
+
+            <div class="row g-4 mb-4">
+                <div class="col-lg-8"><div class="doc-card p-4 h-100"><h6 class="fw-bold mb-3">7-Day Consultation Trend</h6><div class="chart-box"><canvas id="docDailyChart"></canvas></div></div></div>
+                <div class="col-lg-4"><div class="doc-card p-4 h-100"><h6 class="fw-bold mb-3">Appointment Status Mix</h6><div class="chart-box"><canvas id="docStatusChart"></canvas></div></div></div>
+            </div>
+        </section>
+
+        <!-- 2. MY APPOINTMENTS (Receptionist confirms/cancels; Doctor views & consults) -->
+        <section id="section-appointments" class="section-pane">
+            <div class="alert alert-light border rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 py-2 px-3 small">
+                <span><i class="bi bi-info-circle-fill text-info me-1"></i> Appointment Confirm/Cancel is handled by <strong>Receptionist</strong>. Click <strong>Consult</strong> to start clinical visit.</span>
+                <div class="d-flex gap-1" id="docApptFilters">
+                    <button class="filter-pill active" onclick="filterDocAppts('All', this)">All ({{ appointments|length }})</button>
+                    <button class="filter-pill" onclick="filterDocAppts('Today', this)">Today's ({{ today_appointments|length }})</button>
+                    <button class="filter-pill" onclick="filterDocAppts('Upcoming', this)">Upcoming ({{ upcoming_appointments|length }})</button>
+                    <button class="filter-pill" onclick="filterDocAppts('History', this)">History</button>
+                </div>
+            </div>
+            <div class="doc-card overflow-hidden">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle" id="docApptsTable">
+                        <thead class="table-light"><tr><th>Code</th><th>Patient</th><th>Date &amp; Time</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
+                        <tbody>
+                            {% for a in appointments %}
+                            <tr data-status="{{ a.status }}" data-today="{% if a.appointment_date == today_date %}true{% else %}false{% endif %}" data-upcoming="{% if a.appointment_date > today_date %}true{% else %}false{% endif %}">
+                                <td class="fw-bold">{{ a.appointment_code }}</td>
+                                <td><strong>{{ a.patient.user.full_name }}</strong><br><small class="text-muted">{{ a.patient.patient_code }} • {{ a.patient.user.phone }}</small></td>
+                                <td>{{ a.appointment_date|date:"d M Y" }} • {{ a.appointment_time|time:"h:i A" }}<br><small class="text-muted">{{ a.appointment_type }}</small></td>
+                                <td><small class="text-muted">{{ a.reason_for_visit|default:"General" }}</small></td>
+                                <td><span class="badge {% if a.status == 'Completed' or a.status == 'Confirmed' %}bg-success{% elif a.status == 'Pending' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ a.status }}</span></td>
+                                <td>
+                                    <button class="btn btn-sm btn-light border rounded-3 me-1" onclick="openPatientModal('{{ a.patient.patient_id }}')"><i class="bi bi-eye"></i> Details</button>
+                                    {% if a.status != 'Cancelled' and a.status != 'Rejected' %}
+                                    <button class="btn btn-sm btn-teal rounded-3" onclick="startConsultForAppt('{{ a.appointment_id }}', '{{ a.reason_for_visit|default:''|escapejs }}')"><i class="bi bi-stethoscope me-1"></i>Start Consultation</button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}<tr><td colspan="6" class="text-center py-4 text-muted">No appointments assigned yet.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. MY PATIENTS -->
+        <section id="section-patients" class="section-pane">
+            <div class="doc-card overflow-hidden">
+                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                    <h6 class="fw-bold mb-0">Assigned Patients &amp; Medical History</h6>
+                    <span class="badge bg-info bg-opacity-10 text-info">{{ assigned_patients|length }} Assigned Patients</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light"><tr><th>Patient Code</th><th>Name &amp; Contact</th><th>Blood / Gender</th><th>Appts / Visits</th><th>Medical History</th></tr></thead>
+                        <tbody>
+                            {% for p in assigned_patients %}
+                            <tr>
+                                <td class="fw-bold text-primary">{{ p.patient_code }}</td>
+                                <td><strong>{{ p.user.full_name }}</strong><br><small class="text-muted"><i class="bi bi-telephone me-1"></i>{{ p.user.phone }} • {{ p.user.email }}</small></td>
+                                <td><span class="badge bg-danger bg-opacity-10 text-danger">{{ p.blood_group|default:"N/A" }}</span> {{ p.gender|default:"-" }}</td>
+                                <td>{{ p.appt_count }} Appts / {{ p.visit_count }} Visits</td>
+                                <td><button class="btn btn-sm btn-teal rounded-3" onclick="openPatientModal('{{ p.patient_id }}')"><i class="bi bi-journal-medical me-1"></i> View Profile &amp; History</button></td>
+                            </tr>
+                            {% empty %}<tr><td colspan="5" class="text-center py-4 text-muted">No patients assigned to you yet.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. MEDICAL REPORTS -->
+        <section id="section-medical-reports" class="section-pane">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div class="d-flex flex-wrap gap-2" id="repCatFilters">
+                    <button class="filter-pill active" onclick="filterReports('All', this)">All Reports</button>
+                    <button class="filter-pill" onclick="filterReports('Blood Test', this)">Blood Test</button>
+                    <button class="filter-pill" onclick="filterReports('X-Ray', this)">X-Ray</button>
+                    <button class="filter-pill" onclick="filterReports('MRI', this)">MRI / CT Scan</button>
+                    <button class="filter-pill" onclick="filterReports('Other', this)">Other Lab Reports</button>
+                </div>
+                <button class="btn btn-teal rounded-3" data-bs-toggle="modal" data-bs-target="#uploadReportModal"><i class="bi bi-upload me-1"></i> Upload Report</button>
+            </div>
+            <div class="doc-card overflow-hidden">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle" id="medReportsTable">
+                        <thead class="table-light"><tr><th>Report Title</th><th>Patient</th><th>Category</th><th>Date</th><th>Findings &amp; Remarks</th><th>Actions</th></tr></thead>
+                        <tbody>
+                            {% for r in medical_reports %}
+                            <tr data-cat="{{ r.report_type.type_name }}">
+                                <td class="fw-bold">{{ r.report_title }}</td>
+                                <td>{{ r.patient.user.full_name }}<br><small class="text-muted">{{ r.patient.patient_code }}</small></td>
+                                <td><span class="badge bg-primary bg-opacity-10 text-primary">{{ r.report_type.type_name }}</span></td>
+                                <td>{{ r.report_date|date:"d M Y"|default:"-" }}</td>
+                                <td style="max-width:260px;"><small class="text-muted">{{ r.description|default:"No remarks yet"|truncatechars:80 }}</small></td>
+                                <td>
+                                    <a href="{% url 'download_report_pdf' r.report_id %}" class="btn btn-sm btn-outline-danger rounded-3 me-1"><i class="bi bi-download"></i> PDF</a>
+                                    <button class="btn btn-sm btn-outline-primary rounded-3" onclick="openRemarksModal('{{ r.report_id }}', '{{ r.report_title|escapejs }}')"><i class="bi bi-chat-square-text me-1"></i>Add Remarks</button>
+                                </td>
+                            </tr>
+                            {% empty %}<tr><td colspan="6" class="text-center py-4 text-muted">No medical reports uploaded yet.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. PATIENT CONSULTATION -->
+        <section id="section-consultation" class="section-pane">
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <div class="doc-card p-4">
+                        <h5 class="fw-bold mb-3"><i class="bi bi-stethoscope text-info me-2"></i>Start / Record Patient Consultation</h5>
+                        <form method="POST">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="save_consultation">
+                            <input type="hidden" name="redirect_tab" value="consultation">
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Select Appointment</label>
+                                <select name="appointment_id" id="consultApptSelect" class="form-select" required>
+                                    {% for a in appointments %}
+                                    <option value="{{ a.appointment_id }}">{{ a.appointment_code }} — {{ a.patient.user.full_name }} ({{ a.appointment_date|date:"d M Y" }} • {{ a.status }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Symptoms (Chief Complaint)</label><textarea name="chief_complaint" id="consultSymptomsInput" rows="2" class="form-control" required></textarea></div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Clinical Observations (Vitals, Exam)</label><textarea name="observations" rows="2" class="form-control" placeholder="BP, Temp, Pulse, Physical exam..."></textarea></div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Diagnosis</label><input type="text" name="diagnosis_notes" class="form-control" required></div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Doctor Notes</label><textarea name="clinical_notes" rows="2" class="form-control"></textarea></div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Consultation Status</label>
+                                <select name="visit_status" class="form-select"><option value="Completed">Completed</option><option value="In-Progress">In-Progress (Save Draft)</option></select>
+                            </div>
+                            <button type="submit" class="btn btn-teal w-100 rounded-3" {% if not appointments %}disabled{% endif %}>Save Consultation</button>
+                        </form>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="doc-card p-4 h-100">
+                        <h6 class="fw-bold mb-3">Previous Consultations</h6>
+                        {% for v in visits %}
+                        <div class="p-3 bg-light rounded-3 mb-2 small">
+                            <div class="d-flex justify-content-between fw-bold"><span>{{ v.patient.user.full_name }} ({{ v.appointment.appointment_code }})</span><span class="badge bg-success">{{ v.visit_status }}</span></div>
+                            <div class="text-muted">{{ v.visit_date|date:"d M Y, h:i A" }}</div>
+                            <div class="mt-1"><strong>Symptoms:</strong> {{ v.chief_complaint|default:"-" }}</div>
+                            <div><strong>Diagnosis:</strong> {{ v.diagnosis_notes|default:"-" }}</div>
+                        </div>
+                        {% empty %}<p class="text-muted small">No consultations recorded yet.</p>{% endfor %}
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. PRESCRIPTION MANAGEMENT -->
+        <section id="section-prescriptions" class="section-pane">
+            <div class="doc-card p-4 mb-4">
+                <h5 class="fw-bold mb-3"><i class="bi bi-capsule-pill text-success me-2"></i>Create Digital Prescription</h5>
+                <form method="POST">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_prescription">
+                    <input type="hidden" name="redirect_tab" value="prescriptions">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Select Patient Appointment / Visit</label>
+                            <select name="appointment_id" class="form-select" required>
+                                {% for a in appointments %}
+                                <option value="{{ a.appointment_id }}">{{ a.appointment_code }} — {{ a.patient.user.full_name }} ({{ a.appointment_date|date:"d M Y" }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Diagnosis (Optional update)</label>
+                            <input type="text" name="diagnosis_notes" class="form-control" placeholder="e.g., Acute Viral Fever">
+                        </div>
+                    </div>
+
+                    <div id="medicineRowsContainer" class="d-grid gap-2 mb-3">
+                        <div class="row g-2 p-3 bg-light rounded-3 border medicine-row">
+                            <div class="col-md-3"><label class="form-label small fw-bold">Medicine Name</label><input type="text" name="med_name[]" class="form-control form-control-sm" placeholder="e.g. Paracetamol 500mg" required></div>
+                            <div class="col-md-2"><label class="form-label small fw-bold">Dosage</label><input type="text" name="med_dosage[]" class="form-control form-control-sm" placeholder="1 Tablet" required></div>
+                            <div class="col-md-2">
+                                <label class="form-label small fw-bold">Frequency</label>
+                                <select name="med_frequency[]" class="form-select form-select-sm">
+                                    <option>Once Daily (1-0-0)</option><option>Twice Daily (1-0-1)</option><option>Thrice Daily (1-1-1)</option><option>At Bedtime (0-0-1)</option><option>SOS (As Needed)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2"><label class="form-label small fw-bold">Duration</label><input type="text" name="med_duration[]" class="form-control form-control-sm" value="5 Days" required></div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold">Before / After Food</label>
+                                <select name="med_food[]" class="form-select form-select-sm"><option>After Food</option><option>Before Food</option><option>With Food</option><option>Empty Stomach</option></select>
+                            </div>
+                            <div class="col-12"><input type="text" name="med_instructions[]" class="form-control form-control-sm" placeholder="Special instructions (e.g. Take with warm water)"></div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between">
+                        <button type="button" class="btn btn-outline-primary btn-sm rounded-3" onclick="addMedicineRow()"><i class="bi bi-plus-circle me-1"></i> Add Another Medicine</button>
+                        <button type="submit" class="btn btn-teal rounded-3 px-4" {% if not appointments %}disabled{% endif %}><i class="bi bi-save me-1"></i> Save Prescription</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="doc-card overflow-hidden">
+                <div class="p-3 px-4 border-bottom"><h6 class="fw-bold mb-0">Prescription History</h6></div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light"><tr><th>Patient</th><th>Visit Date</th><th>Diagnosis</th><th>Medicines</th><th>Download / Print</th></tr></thead>
+                        <tbody>
+                            {% for p in prescriptions %}
+                            <tr>
+                                <td><strong>{{ p.patient.user.full_name }}</strong><br><small class="text-muted">{{ p.appointment.appointment_code }}</small></td>
+                                <td>{{ p.visit_date|date:"d M Y" }}</td>
+                                <td>{{ p.diagnosis_notes|default:"-" }}</td>
+                                <td>
+                                    {% for m in p.parsed_medicines %}
+                                    <div class="small">• <strong>{{ m.name }}</strong> ({{ m.dosage }}, {{ m.frequency }}, {{ m.duration }}, {{ m.food }})</div>
+                                    {% endfor %}
+                                </td>
+                                <td><a href="{% url 'download_visit_pdf' p.visit_id %}" class="btn btn-sm btn-outline-danger rounded-3"><i class="bi bi-file-earmark-pdf-fill me-1"></i> Download PDF</a></td>
+                            </tr>
+                            {% empty %}<tr><td colspan="5" class="text-center py-4 text-muted">No prescriptions issued yet.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 7. FOLLOW-UP MANAGEMENT -->
+        <section id="section-followups" class="section-pane">
+            <div class="row g-4">
+                <div class="col-lg-5">
+                    <div class="doc-card p-4">
+                        <h5 class="fw-bold mb-3"><i class="bi bi-calendar2-heart text-danger me-2"></i>Create Patient Follow-up</h5>
+                        <form method="POST">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="create_followup">
+                            <input type="hidden" name="redirect_tab" value="followups">
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Select Patient Visit</label>
+                                <select name="visit_id" class="form-select" required>
+                                    {% for v in visits %}<option value="{{ v.visit_id }}">{{ v.patient.user.full_name }} — {{ v.visit_date|date:"d M Y" }} ({{ v.diagnosis_notes|default:"Visit" }})</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="row g-2 mb-3">
+                                <div class="col-7"><label class="form-label small fw-bold">Follow-up Date</label><input type="date" name="followup_date" class="form-control" required></div>
+                                <div class="col-5"><label class="form-label small fw-bold">Time</label><input type="time" name="followup_time" class="form-control" value="11:00"></div>
+                            </div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Follow-up Instructions</label><textarea name="instructions" rows="2" class="form-control" placeholder="e.g. दो सप्ताह बाद दोबारा Check-up करवाएँ" required></textarea></div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Follow-up Notes</label><textarea name="followup_notes" rows="2" class="form-control" placeholder="e.g. Prescribed Medicines नियमित रूप से लें"></textarea></div>
+                            <button type="submit" class="btn btn-teal w-100 rounded-3" {% if not visits %}disabled{% endif %}>Save Follow-up</button>
+                        </form>
+                    </div>
+                </div>
+                <div class="col-lg-7">
+                    <div class="doc-card p-4">
+                        <h6 class="fw-bold mb-3">Upcoming &amp; Completed Follow-ups</h6>
+                        {% for f in followups %}
+                        <div class="p-3 border rounded-3 mb-2 small d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="fw-bold">{{ f.patient.user.full_name }} — {{ f.followup_date|date:"d M Y" }} <span class="badge {% if f.status == 'Completed' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ f.status }}</span></div>
+                                <div class="text-muted">{{ f.instructions }}</div>
+                            </div>
+                            {% if f.status != 'Completed' %}
+                            <div class="d-flex gap-1">
+                                <form method="POST">{% csrf_token %}<input type="hidden" name="action" value="send_followup_reminder"><input type="hidden" name="followup_id" value="{{ f.followup_id }}"><input type="hidden" name="redirect_tab" value="followups"><button class="btn btn-sm btn-outline-primary rounded-3"><i class="bi bi-bell"></i> Send Reminder</button></form>
+                                <form method="POST">{% csrf_token %}<input type="hidden" name="action" value="complete_followup"><input type="hidden" name="followup_id" value="{{ f.followup_id }}"><input type="hidden" name="redirect_tab" value="followups"><button class="btn btn-sm btn-outline-success rounded-3"><i class="bi bi-check2"></i> Complete</button></form>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% empty %}<p class="text-muted small">No follow-ups scheduled yet. Record a patient visit first to schedule follow-ups.</p>{% endfor %}
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 8. LAB REPORTS & TEST REQUESTS -->
+        <section id="section-lab-tests" class="section-pane">
+            <div class="row g-4">
+                <div class="col-lg-4">
+                    <div class="doc-card p-4">
+                        <h5 class="fw-bold mb-3"><i class="bi bi-eyedropper text-primary me-2"></i>Request Lab Test</h5>
+                        <form method="POST">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="request_lab_test">
+                            <input type="hidden" name="redirect_tab" value="lab-tests">
+                            <div class="mb-3"><label class="form-label small fw-bold">Patient</label><select name="patient_id" class="form-select" required>{% for p in assigned_patients %}<option value="{{ p.patient_id }}">{{ p.user.full_name }} ({{ p.patient_code }})</option>{% endfor %}</select></div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Test Type</label><select name="report_type_id" class="form-select" required>{% for rt in report_types %}<option value="{{ rt.report_type_id }}">{{ rt.type_name }}</option>{% endfor %}</select></div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Test Name</label><input type="text" name="test_name" class="form-control" placeholder="e.g. CBC / Urine Routine / Chest X-Ray" required></div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Clinical Note</label><textarea name="test_notes" rows="2" class="form-control"></textarea></div>
+                            <button type="submit" class="btn btn-teal w-100 rounded-3" {% if not assigned_patients %}disabled{% endif %}>Send Test Request</button>
+                        </form>
+                    </div>
+                </div>
+                <div class="col-lg-8">
+                    <div class="doc-card p-4">
+                        <h6 class="fw-bold mb-3">Lab Test Requests &amp; Results</h6>
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light"><tr><th>Test</th><th>Patient</th><th>Category</th><th>Status</th><th>Action</th></tr></thead>
+                                <tbody>
+                                    {% for lr in lab_requests %}
+                                    <tr>
+                                        <td class="fw-bold">{{ lr.report_title }}</td>
+                                        <td>{{ lr.patient.user.full_name }}</td>
+                                        <td>{{ lr.report_type.type_name }}</td>
+                                        <td><span class="badge {% if lr.file_type == 'Completed' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ lr.file_type }}</span></td>
+                                        <td>
+                                            {% if lr.file_type == 'Requested' %}
+                                            <button class="btn btn-sm btn-outline-success rounded-3" onclick="openLabResultModal('{{ lr.report_id }}', '{{ lr.report_title|escapejs }}')">Record Result</button>
+                                            {% else %}
+                                            <a href="{% url 'download_report_pdf' lr.report_id %}" class="btn btn-sm btn-outline-danger rounded-3"><i class="bi bi-download"></i> View PDF</a>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% empty %}<tr><td colspan="5" class="text-center py-4 text-muted">No lab test requests yet.</td></tr>{% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 9. MY SCHEDULE -->
+        <section id="section-schedule" class="section-pane">
+            <div class="row g-4">
+                <div class="col-lg-5">
+                    <div class="doc-card p-4 mb-4">
+                        <h6 class="fw-bold mb-3">Working Days &amp; OPD Hours</h6>
+                        <form method="POST" class="row g-2 mb-3">
+                            {% csrf_token %}<input type="hidden" name="action" value="add_availability"><input type="hidden" name="redirect_tab" value="schedule">
+                            <div class="col-6"><select name="day_of_week" class="form-select form-select-sm"><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select></div>
+                            <div class="col-6"><input type="number" name="slot_duration_minutes" value="20" class="form-control form-control-sm" placeholder="Slot mins"></div>
+                            <div class="col-6"><input type="time" name="start_time" value="09:30" class="form-control form-control-sm"></div>
+                            <div class="col-6"><input type="time" name="end_time" value="17:30" class="form-control form-control-sm"></div>
+                            <div class="col-12"><button class="btn btn-sm btn-teal w-100 rounded-3">Add Working Day</button></div>
+                        </form>
+                        {% for av in availabilities %}
+                        <div class="p-2 bg-light rounded-3 mb-1 small d-flex justify-content-between"><strong>{{ av.day_of_week }}</strong><span>{{ av.start_time|time:"h:i A" }} – {{ av.end_time|time:"h:i A" }}</span><span class="badge bg-success">{{ av.status }}</span></div>
+                        {% empty %}<p class="text-muted small mb-0">No working days configured.</p>{% endfor %}
+                    </div>
+
+                    <div class="doc-card p-4">
+                        <h6 class="fw-bold mb-3">Leave Information &amp; Request</h6>
+                        <form method="POST" class="row g-2 mb-3">
+                            {% csrf_token %}<input type="hidden" name="action" value="request_leave"><input type="hidden" name="redirect_tab" value="schedule">
+                            <div class="col-6"><label class="small fw-bold">From</label><input type="date" name="start_date" class="form-control form-control-sm" required></div>
+                            <div class="col-6"><label class="small fw-bold">To</label><input type="date" name="end_date" class="form-control form-control-sm" required></div>
+                            <div class="col-12"><input type="text" name="leave_reason" class="form-control form-control-sm" placeholder="Reason for leave"></div>
+                            <div class="col-12"><button class="btn btn-sm btn-outline-primary w-100 rounded-3">Submit Leave Request</button></div>
+                        </form>
+                        {% for lv in leaves %}
+                        <div class="p-2 border rounded-3 mb-1 small d-flex justify-content-between"><span>{{ lv.start_date|date:"d M" }} – {{ lv.end_date|date:"d M" }} ({{ lv.leave_reason }})</span><span class="badge bg-warning text-dark">{{ lv.status }}</span></div>
+                        {% empty %}<p class="text-muted small mb-0">No leaves requested.</p>{% endfor %}
+                    </div>
+                </div>
+                <div class="col-lg-7">
+                    <div class="doc-card p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h6 class="fw-bold mb-0">Daily Schedule ({{ schedule_date|date:"d M Y" }})</h6>
+                            <form method="GET" class="d-inline-flex gap-2">
+                                <input type="hidden" name="tab" value="schedule">
+                                <input type="date" name="schedule_date" value="{{ schedule_date_str }}" class="form-control form-control-sm" onchange="this.form.submit()">
+                            </form>
+                        </div>
+                        {% for a in daily_schedule_appts %}
+                        <div class="p-3 border-start border-4 border-info bg-light rounded-3 mb-2 d-flex justify-content-between align-items-center">
+                            <div><strong>{{ a.appointment_time|time:"h:i A" }}</strong> — {{ a.patient.user.full_name }} <small class="text-muted">({{ a.appointment_type }})</small></div>
+                            <span class="badge bg-primary">{{ a.status }}</span>
+                        </div>
+                        {% empty %}<p class="text-muted small">No appointments scheduled on {{ schedule_date|date:"d M Y" }}.</p>{% endfor %}
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 10. NOTIFICATIONS -->
+        <section id="section-notifications" class="section-pane">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Doctor Notifications</h6>
+                <form method="POST">{% csrf_token %}<input type="hidden" name="action" value="mark_all_notifications_read"><input type="hidden" name="redirect_tab" value="notifications"><button class="btn btn-sm btn-light border rounded-3">Mark All Read</button></form>
+            </div>
+            <div class="doc-card overflow-hidden">
+                <div class="list-group list-group-flush">
+                    {% for n in notifications %}
+                    <div class="list-group-item p-3 {% if not n.is_read %}bg-info bg-opacity-10{% endif %} d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-bold small">{{ n.title }} <span class="badge bg-secondary bg-opacity-10 text-secondary">{{ n.notification_type }}</span></div>
+                            <div class="small text-muted">{{ n.message }}</div>
+                        </div>
+                        {% if not n.is_read %}
+                        <form method="POST">{% csrf_token %}<input type="hidden" name="action" value="mark_notification_read"><input type="hidden" name="notification_id" value="{{ n.notification_id }}"><input type="hidden" name="redirect_tab" value="notifications"><button class="btn btn-sm btn-outline-success rounded-3">Mark Read</button></form>
+                        {% endif %}
+                    </div>
+                    {% empty %}<div class="p-4 text-center text-muted small">No notifications yet.</div>{% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <!-- 11. REPORTS (ANALYTICS) -->
+        <section id="section-reports" class="section-pane">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Clinical Consultation &amp; Follow-up Reports</h6>
+                <button class="btn btn-sm btn-light border rounded-3" onclick="window.print()"><i class="bi bi-printer me-1"></i> Print Report</button>
+            </div>
+            <div class="row g-4 mb-4">
+                <div class="col-lg-6"><div class="doc-card p-4"><h6 class="fw-bold mb-3">Monthly Consultation Reports</h6><div class="chart-box"><canvas id="docMonthlyChart"></canvas></div></div></div>
+                <div class="col-lg-6">
+                    <div class="doc-card p-4 h-100">
+                        <h6 class="fw-bold mb-3">Summary Statistics</h6>
+                        <div class="row g-2 small">
+                            <div class="col-6 p-3 bg-light rounded-3">Total Patient Visits: <strong>{{ visits|length }}</strong></div>
+                            <div class="col-6 p-3 bg-light rounded-3">Total Prescriptions: <strong>{{ kpis.total_prescriptions }}</strong></div>
+                            <div class="col-6 p-3 bg-light rounded-3">Upcoming Follow-ups: <strong>{{ upcoming_followups|length }}</strong></div>
+                            <div class="col-6 p-3 bg-light rounded-3">Completed Follow-ups: <strong>{{ completed_followups|length }}</strong></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 12. PROFILE & SETTINGS -->
+        <section id="section-settings" class="section-pane">
+            <div class="row g-4">
+                <div class="col-lg-7">
+                    <div class="doc-card p-4">
+                        <h5 class="fw-bold mb-3">Update Doctor Profile &amp; Image</h5>
+                        <form method="POST" enctype="multipart/form-data">
+                            {% csrf_token %}<input type="hidden" name="action" value="update_doctor_profile"><input type="hidden" name="redirect_tab" value="settings">
+                            <div class="row g-3">
+                                <div class="col-md-6"><label class="form-label small fw-bold">Full Name</label><input type="text" name="full_name" class="form-control" value="{{ doc_user.full_name }}" required></div>
+                                <div class="col-md-6"><label class="form-label small fw-bold">Phone (10 Digits Only)</label><input type="text" name="phone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}" value="{{ doc_user.phone }}" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required></div>
+                                <div class="col-md-6"><label class="form-label small fw-bold">Qualification</label><input type="text" name="qualification" class="form-control" value="{{ doctor_profile.qualification }}" required></div>
+                                <div class="col-md-6"><label class="form-label small fw-bold">Specialization</label><input type="text" name="specialization" class="form-control" value="{{ doctor_profile.specialization }}" required></div>
+                                <div class="col-md-6"><label class="form-label small fw-bold">Experience (Years)</label><input type="number" name="experience_years" class="form-control" value="{{ doctor_profile.experience_years }}" required></div>
+                                <div class="col-md-6"><label class="form-label small fw-bold">Consultation Fee (₹)</label><input type="number" name="consultation_fee" class="form-control" value="{{ doctor_profile.consultation_fee|default:500 }}" required></div>
+                                <div class="col-md-6"><label class="form-label small fw-bold">Upload Profile Image</label><input type="file" name="profile_image_file" accept="image/*" class="form-control"></div>
+                                <div class="col-md-6"><label class="form-label small fw-bold">Or Profile Image URL</label><input type="text" name="profile_image_url" class="form-control" value="{{ doc_user.profile_image|default:'' }}" placeholder="https://..."></div>
+                                <div class="col-12"><label class="form-label small fw-bold">Bio</label><textarea name="bio" rows="2" class="form-control">{{ doctor_profile.bio|default:'' }}</textarea></div>
+                                <div class="col-12 text-end"><button class="btn btn-teal rounded-3 px-4">Save Profile</button></div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="doc-card p-4 mb-4">
+                        <h5 class="fw-bold mb-3">Change Password</h5>
+                        <form method="POST">
+                            {% csrf_token %}<input type="hidden" name="action" value="change_password"><input type="hidden" name="redirect_tab" value="settings">
+                            <div class="mb-3"><label class="form-label small fw-bold">Current Password</label><input type="password" name="current_password" class="form-control" required></div>
+                            <div class="mb-3"><label class="form-label small fw-bold">New Password (Min 8 chars)</label><input type="password" name="new_password" minlength="8" class="form-control" required></div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Confirm New Password</label><input type="password" name="confirm_password" minlength="8" class="form-control" required></div>
+                            <button class="btn btn-outline-primary w-100 rounded-3 fw-semibold">Update Password</button>
+                        </form>
+                    </div>
+                    <div class="doc-card p-4 text-center">
+                        <a href="{% url 'logout' %}" class="btn btn-danger w-100 rounded-3 fw-bold"><i class="bi bi-box-arrow-right me-1"></i> Log Out of Doctor Portal</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<!-- MODALS -->
+<div class="modal fade" id="patientModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content rounded-4 border-0"><div class="modal-header"><h5 class="modal-title fw-bold" id="patModalTitle">Patient Details</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body" id="patModalBody"></div></div></div></div>
+
+<div class="modal fade" id="remarksModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content rounded-4 border-0"><div class="modal-header"><h5 class="modal-title fw-bold" id="remModalTitle">Add Doctor Remarks</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><form method="POST">{% csrf_token %}<input type="hidden" name="action" value="add_report_remarks"><input type="hidden" name="report_id" id="remRepId"><input type="hidden" name="redirect_tab" value="medical-reports"><div class="modal-body"><textarea name="doctor_remarks" rows="3" class="form-control" placeholder="Enter your clinical review remarks..." required></textarea></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-teal">Save Remarks</button></div></form></div></div></div>
+
+<div class="modal fade" id="uploadReportModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content rounded-4 border-0"><div class="modal-header"><h5 class="modal-title fw-bold">Upload Medical Report</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><form method="POST">{% csrf_token %}<input type="hidden" name="action" value="upload_medical_report"><input type="hidden" name="redirect_tab" value="medical-reports"><div class="modal-body row g-3"><div class="col-12"><label class="small fw-bold">Patient</label><select name="patient_id" class="form-select">{% for p in assigned_patients %}<option value="{{ p.patient_id }}">{{ p.user.full_name }}</option>{% endfor %}</select></div><div class="col-12"><label class="small fw-bold">Report Type</label><select name="report_type_id" class="form-select">{% for rt in report_types %}<option value="{{ rt.report_type_id }}">{{ rt.type_name }}</option>{% endfor %}</select></div><div class="col-12"><label class="small fw-bold">Title</label><input type="text" name="report_title" class="form-control" required></div><div class="col-12"><label class="small fw-bold">Findings / Summary</label><textarea name="description" rows="3" class="form-control" required></textarea></div></div><div class="modal-footer"><button type="submit" class="btn btn-teal">Save Report</button></div></form></div></div></div>
+
+<div class="modal fade" id="labResultModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content rounded-4 border-0"><div class="modal-header"><h5 class="modal-title fw-bold" id="labModalTitle">Record Lab Result</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><form method="POST">{% csrf_token %}<input type="hidden" name="action" value="complete_lab_test"><input type="hidden" name="report_id" id="labRepId"><input type="hidden" name="redirect_tab" value="lab-tests"><div class="modal-body"><label class="small fw-bold">Test Results Summary</label><textarea name="result_summary" rows="3" class="form-control" required></textarea></div><div class="modal-footer"><button class="btn btn-teal">Mark Completed</button></div></form></div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+const PATIENT_HISTORY = {{ patient_history_json|safe }};
+const CHARTS_DATA = {{ charts_json|safe }};
+const INITIAL_TAB = "{{ active_tab|default:'overview'|escapejs }}";
+const chartInstances = [];
+
+const SECTION_META = {
+    "overview": ["Dashboard Overview", "Assigned patients, today's queue & pending follow-ups"],
+    "appointments": ["My Appointments", "Today's, upcoming & appointment history (confirmed by Receptionist)"],
+    "patients": ["My Patients", "Patient profiles, medical history & contact information"],
+    "medical-reports": ["Medical Reports", "View, download PDF & add doctor remarks on reports"],
+    "consultation": ["Patient Consultation", "Record symptoms, observations, diagnosis & doctor notes"],
+    "prescriptions": ["Prescription Management", "Create multi-medicine prescriptions, download & history"],
+    "followups": ["Follow-up Management", "Schedule follow-ups, instructions & send reminders"],
+    "lab-tests": ["Lab Reports & Test Requests", "Request Blood, Urine, X-Ray tests & view results"],
+    "schedule": ["My Schedule", "Working days, consultation times & leave requests"],
+    "notifications": ["Notifications", "Patient assignments, lab results & follow-up alerts"],
+    "reports": ["Clinical Reports & Analytics", "Daily & monthly consultation summaries"],
+    "settings": ["Profile & Settings", "Manage doctor profile, password & profile image"]
+};
+
+function toggleSidebar(show) {
+    document.getElementById("docSidebar").classList.toggle("show", show);
+    document.getElementById("sidebarBackdrop").classList.toggle("show", show);
+}
+
+function switchSection(sec) {
+    if (!SECTION_META[sec]) sec = "overview";
+    document.querySelectorAll(".section-pane").forEach(e => e.classList.remove("active"));
+    document.getElementById("section-" + sec).classList.add("active");
+    document.querySelectorAll(".doc-nav-btn").forEach(b => b.classList.toggle("active", b.dataset.section === sec));
+    document.getElementById("topbarTitle").textContent = SECTION_META[sec][0];
+    document.getElementById("topbarSubtitle").textContent = SECTION_META[sec][1];
+    const url = new URL(window.location); url.searchParams.set("tab", sec); window.history.replaceState({}, "", url);
+    toggleSidebar(false);
+    setTimeout(() => chartInstances.forEach(c => c.resize()), 60);
+}
+
+document.getElementById("docQuickSearch").addEventListener("input", function () {
+    const q = this.value.toLowerCase().trim();
+    const active = document.querySelector(".section-pane.active");
+    if (active) active.querySelectorAll("tbody tr").forEach(r => r.style.display = r.innerText.toLowerCase().includes(q) ? "" : "none");
+});
+
+function filterDocAppts(type, btn) {
+    document.querySelectorAll("#docApptFilters .filter-pill").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll("#docApptsTable tbody tr").forEach(r => {
+        const st = r.dataset.status || "";
+        const isToday = r.dataset.today === "true";
+        const isUp = r.dataset.upcoming === "true";
+        if (type === "All") r.style.display = "";
+        else if (type === "Today") r.style.display = isToday ? "" : "none";
+        else if (type === "Upcoming") r.style.display = isUp ? "" : "none";
+        else r.style.display = (st === "Completed" || st === "Cancelled") ? "" : "none";
+    });
+}
+
+function filterReports(cat, btn) {
+    document.querySelectorAll("#repCatFilters .filter-pill").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll("#medReportsTable tbody tr").forEach(r => {
+        const c = (r.dataset.cat || "").toLowerCase();
+        if (cat === "All") r.style.display = "";
+        else if (cat === "Other") r.style.display = (!c.includes("blood") && !c.includes("x-ray") && !c.includes("mri")) ? "" : "none";
+        else r.style.display = c.includes(cat.toLowerCase()) ? "" : "none";
+    });
+}
+
+function startConsultForAppt(apptId, reason) {
+    switchSection("consultation");
+    document.getElementById("consultApptSelect").value = apptId;
+    document.getElementById("consultSymptomsInput").value = reason;
+}
+
+function addMedicineRow() {
+    const container = document.getElementById("medicineRowsContainer");
+    const first = container.querySelector(".medicine-row");
+    const clone = first.cloneNode(true);
+    clone.querySelectorAll("input").forEach(i => i.value = i.name === "med_duration[]" ? "5 Days" : "");
+    container.appendChild(clone);
+}
+
+function openPatientModal(patId) {
+    const p = PATIENT_HISTORY[patId];
+    if (!p) return;
+    document.getElementById("patModalTitle").textContent = `${p.name} (${p.code})`;
+    const visitsHtml = p.visits.map(v => `<div class="p-2 border rounded-3 mb-2 small"><strong>${v.date}:</strong> ${v.diagnosis} <div class="text-muted">Symptoms: ${v.symptoms}</div></div>`).join("") || `<p class="text-muted small">No previous consultations.</p>`;
+    const repsHtml = p.reports.map(r => `<div class="p-2 border rounded-3 mb-2 small d-flex justify-content-between"><span><strong>${r.title}</strong> (${r.type})</span><a href="/reports/${r.id}/download/" class="btn btn-sm btn-outline-danger py-0">PDF</a></div>`).join("") || `<p class="text-muted small">No reports.</p>`;
+    document.getElementById("patModalBody").innerHTML = `
+        <div class="p-3 bg-light rounded-3 mb-3 small row g-2">
+            <div class="col-6"><strong>Phone:</strong> ${p.phone}</div><div class="col-6"><strong>Email:</strong> ${p.email}</div>
+            <div class="col-4"><strong>Blood:</strong> ${p.blood_group}</div><div class="col-4"><strong>Gender:</strong> ${p.gender}</div><div class="col-4"><strong>DOB:</strong> ${p.dob}</div>
+            <div class="col-12"><strong>Emergency:</strong> ${p.emergency_name} (${p.emergency_phone})</div>
+        </div>
+        <h6 class="fw-bold">Previous Consultations</h6>${visitsHtml}
+        <h6 class="fw-bold mt-3">Medical Reports</h6>${repsHtml}
+    `;
+    new bootstrap.Modal(document.getElementById("patientModal")).show();
+}
+
+function openRemarksModal(id, title) {
+    document.getElementById("remRepId").value = id;
+    document.getElementById("remModalTitle").textContent = `Add Remarks: ${title}`;
+    new bootstrap.Modal(document.getElementById("remarksModal")).show();
+}
+
+function openLabResultModal(id, title) {
+    document.getElementById("labRepId").value = id;
+    document.getElementById("labModalTitle").textContent = `Lab Result: ${title}`;
+    new bootstrap.Modal(document.getElementById("labResultModal")).show();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+    chartInstances.push(new Chart(document.getElementById("docDailyChart"), {
+        type: "line",
+        data: { labels: CHARTS_DATA.daily.labels, datasets: [{ label: "Consultations", data: CHARTS_DATA.daily.counts, borderColor: "#087f8c", backgroundColor: "rgba(8,127,140,0.14)", fill: true, tension: 0.35 }] },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+    }));
+    chartInstances.push(new Chart(document.getElementById("docStatusChart"), {
+        type: "doughnut",
+        data: { labels: CHARTS_DATA.appt_status.labels, datasets: [{ data: CHARTS_DATA.appt_status.counts, backgroundColor: ["#10b981", "#f59e0b", "#087f8c", "#ef4444"] }] },
+        options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom" } } }
+    }));
+    chartInstances.push(new Chart(document.getElementById("docMonthlyChart"), {
+        type: "bar",
+        data: { labels: CHARTS_DATA.monthly.labels, datasets: [{ label: "Consultations", data: CHARTS_DATA.monthly.counts, backgroundColor: "#12a89d", borderRadius: 8 }] },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+    }));
+    switchSection(INITIAL_TAB);
+});
+</script>
+</body>
+</html>

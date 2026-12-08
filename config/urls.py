@@ -1,29 +1,39 @@
-"""
-URL configuration for config project.
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/6.1/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
-
 from django.contrib import admin
 from django.urls import path
-from .views import home, about, services, login_view, register_view
+from .views import (
+    about,
+    assistant_api,
+    contact_view,
+    download_report_pdf,
+    download_visit_pdf,
+    home,
+    login_view,
+    logout_view,
+    patient_profile,
+    register_view,
+    root_view,
+    services,
+)
+from .dashboard_views import admin_dashboard
+from .receptionist_views import receptionist_dashboard
+from .doctor_views import doctor_dashboard, serve_user_avatar
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', home, name='home'),
+    path('', root_view, name='root'),
+    path('home/', home, name='home'),
     path('about/', about, name='about'),
     path('services/', services, name='services'),
+    path('contact/', contact_view, name='contact'),
+    path('profile/', patient_profile, name='patient_profile'),
+    path('visits/<int:visit_id>/pdf/', download_visit_pdf, name='download_visit_pdf'),
+    path('reports/<int:report_id>/download/', download_report_pdf, name='download_report_pdf'),
+    path('avatar/<int:user_id>/', serve_user_avatar, name='serve_user_avatar'),
+    path('api/assistant/', assistant_api, name='assistant_api'),
     path('login/', login_view, name='login'),
     path('register/', register_view, name='register'),
+    path('logout/', logout_view, name='logout'),
+    path('dashboard/', admin_dashboard, name='admin_dashboard'),
+    path('receptionist/', receptionist_dashboard, name='receptionist_dashboard'),
+    path('doctor/', doctor_dashboard, name='doctor_dashboard'),
 ]

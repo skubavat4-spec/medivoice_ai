@@ -563,13 +563,13 @@
                 </p>
 
                 <div class="d-flex flex-wrap gap-3 mb-4">
-                    <a href="{% url 'register' %}" class="btn btn-teal-primary px-4 py-3">
-                        <i class="bi bi-person-plus-fill me-2"></i>
-                        <span>Get Started as Patient</span>
+                    <a href="{% url 'patient_profile' %}" class="btn btn-teal-primary px-4 py-3">
+                        <i class="bi bi-person-lines-fill me-2"></i>
+                        <span>My Visits, Reports &amp; Profile</span>
                     </a>
                     <a href="{% url 'services' %}" class="btn btn-outline-teal px-4 py-3">
                         <i class="bi bi-grid-fill me-2"></i>
-                        <span>Explore All Services</span>
+                        <span>Explore Services</span>
                     </a>
                 </div>
 
@@ -700,7 +700,7 @@
                         <div class="fw-bold text-dark small mb-1" id="voiceListenStatus">Listening to your voice... Speak now!</div>
                         
                         <div class="live-transcript-box" id="liveTranscriptDisplay">
-                            "Say: I want to book an appointment with Dr. Mehta"
+                            "Try saying: What should I do for fever? or Show hospital departments &amp; doctors"
                         </div>
 
                         <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
@@ -721,13 +721,20 @@
                         <!-- Chat Message History -->
                         <div class="chat-history-scroll" id="chatMessageLog">
                             <div class="chat-msg chat-msg-bot">
-                                <strong>MediVoice:</strong> Hello! Type your question or booking request below.
+                                <strong>MediVoice:</strong> Hello! Ask me any <strong>health question</strong> (fever, headache, diet, BP) or <strong>hospital question</strong> (doctors, timings, your medicines &amp; reports).
                             </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-1 mb-2">
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="quickAskBot('I have fever and headache, what should I do?')">Fever &amp; Headache</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="quickAskBot('Show hospital departments and doctors')">Doctors &amp; Departments</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="quickAskBot('Show my appointments, medicines and reports')">My Visits &amp; Reports</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="quickAskBot('Hospital timings and emergency number')">Timings &amp; Emergency</button>
                         </div>
 
                         <!-- Chat Input Box -->
                         <form onsubmit="handleSendTextMessage(event)" class="chat-input-wrapper">
-                            <input type="text" id="chatInputMessage" placeholder="Type here (e.g. Doctor timings, book slot)..." autocomplete="off" required>
+                            <input type="text" id="chatInputMessage" placeholder="Ask health or hospital question..." autocomplete="off" required>
                             <button type="submit" class="chat-send-btn" title="Send message">
                                 <i class="bi bi-send-fill"></i>
                             </button>
@@ -1024,11 +1031,8 @@ function startLiveSpeechRecognition() {
         };
 
         speechRecognitionInstance.onerror = function() {
-            transcriptDisplay.innerText = '"I want to book an appointment with Cardiology tomorrow"';
-            statusText.innerText = 'Mic input captured.';
-            setTimeout(() => {
-                respondToVoiceInput("I want to book an appointment with Cardiology tomorrow");
-            }, 1200);
+            transcriptDisplay.innerText = 'Microphone permission unavailable. Switch to Text Mode or allow mic access.';
+            statusText.innerText = 'Mic permission needed';
         };
 
         speechRecognitionInstance.onend = function() {
@@ -1048,16 +1052,8 @@ function startLiveSpeechRecognition() {
 function simulateVoiceDemo() {
     const transcriptDisplay = document.getElementById('liveTranscriptDisplay');
     const statusText = document.getElementById('voiceListenStatus');
-    statusText.innerText = 'Listening to audio...';
-    transcriptDisplay.innerText = '"Listening..."';
-
-    setTimeout(() => {
-        transcriptDisplay.innerText = '"I want to schedule an appointment with Dr. Mehta for Cardiology"';
-        statusText.innerText = 'Speech recognized successfully!';
-        setTimeout(() => {
-            respondToVoiceInput("I want to schedule an appointment with Dr. Mehta for Cardiology");
-        }, 1000);
-    }, 2000);
+    statusText.innerText = 'Voice speech API unsupported in this browser. Please use Text Chat mode.';
+    transcriptDisplay.innerText = 'Switch to Text Mode below to chat directly.';
 }
 
 function stopLiveSpeechRecognition() {
@@ -1078,12 +1074,28 @@ function toggleMicRecording() {
     }
 }
 
-function respondToVoiceInput(spokenText) {
+async function queryAssistantBackend(text, channel) {
+    try {
+        const resp = await fetch("{% url 'assistant_api' %}", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": "{{ csrf_token }}"
+            },
+            body: JSON.stringify({ message: text, channel: channel })
+        });
+        const data = await resp.json();
+        return data.reply || "How can I assist you today?";
+    } catch (e) {
+        return "Unable to reach MediVoice assistant right now. Please try again.";
+    }
+}
+
+async function respondToVoiceInput(spokenText) {
     const bubble = document.getElementById('botBubbleMessage');
-    const response = generateAIResponse(spokenText);
+    const response = await queryAssistantBackend(spokenText, "Voice");
     bubble.innerText = `"${response}"`;
-    
-    // Optional voice synthesis
+
     if ('speechSynthesis' in window) {
         const utterance = new SpeechSynthesisUtterance(response);
         utterance.rate = 1.0;
@@ -1092,15 +1104,13 @@ function respondToVoiceInput(spokenText) {
 }
 
 // 4. Handle Text Message Send
-function handleSendTextMessage(e) {
+async function handleSendTextMessage(e) {
     e.preventDefault();
     const input = document.getElementById('chatInputMessage');
     const userQuery = input.value.trim();
     if (!userQuery) return;
 
     const chatLog = document.getElementById('chatMessageLog');
-
-    // Append User Message
     const userMsgDiv = document.createElement('div');
     userMsgDiv.className = 'chat-msg chat-msg-user';
     userMsgDiv.innerText = userQuery;
@@ -1109,33 +1119,19 @@ function handleSendTextMessage(e) {
     input.value = '';
     chatLog.scrollTop = chatLog.scrollHeight;
 
-    // AI Response
-    setTimeout(() => {
-        const botReply = generateAIResponse(userQuery);
-        const botMsgDiv = document.createElement('div');
-        botMsgDiv.className = 'chat-msg chat-msg-bot';
-        botMsgDiv.innerHTML = `<strong>MediVoice:</strong> ${botReply}`;
-        chatLog.appendChild(botMsgDiv);
-        chatLog.scrollTop = chatLog.scrollHeight;
+    const botReply = await queryAssistantBackend(userQuery, "Text");
+    const botMsgDiv = document.createElement('div');
+    botMsgDiv.className = 'chat-msg chat-msg-bot';
+    botMsgDiv.innerHTML = `<strong>MediVoice:</strong> ${botReply}`;
+    chatLog.appendChild(botMsgDiv);
+    chatLog.scrollTop = chatLog.scrollHeight;
 
-        document.getElementById('botBubbleMessage').innerText = `"${botReply}"`;
-    }, 500);
+    document.getElementById('botBubbleMessage').innerText = `"${botReply}"`;
 }
 
-// Intelligent Healthcare Response Helper
-function generateAIResponse(query) {
-    const q = query.toLowerCase();
-    if (q.includes('book') || q.includes('appointment') || q.includes('schedule')) {
-        return "I can help you book an appointment! Please register or log in, or choose Cardiology, Neurology, or General Medicine.";
-    } else if (q.includes('timing') || q.includes('time') || q.includes('hour') || q.includes('available')) {
-        return "Our OPD specialists are available Mon-Sat from 9:00 AM to 5:00 PM. Emergency care is open 24/7.";
-    } else if (q.includes('report') || q.includes('test') || q.includes('result') || q.includes('lab')) {
-        return "Your clinical test reports and prescriptions are stored securely in the Patient Care Vault. Please log in to download.";
-    } else if (q.includes('doctor') || q.includes('specialist') || q.includes('mehta')) {
-        return "Dr. Mehta (Cardiology) is available tomorrow from 10:00 AM to 2:00 PM. Would you like to confirm a slot?";
-    } else {
-        return "Thank you for reaching out! I've connected your query to our hospital reception. How else can I assist your health journey?";
-    }
+function quickAskBot(promptText) {
+    document.getElementById('chatInputMessage').value = promptText;
+    handleSendTextMessage(new Event('submit'));
 }
 </script>
 {% endblock %}

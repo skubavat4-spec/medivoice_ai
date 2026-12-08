@@ -1,0 +1,2485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard — MediVoice AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        :root {
+            --mv-teal: #087f8c;
+            --mv-teal-dark: #065b64;
+            --mv-mint: #12a89d;
+            --mv-navy: #102a43;
+            --mv-navy-deep: #0b1f33;
+            --mv-bg: #f1f6f9;
+            --mv-border: #e2e8f0;
+            --sidebar-width: 270px;
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+            background-color: var(--mv-bg);
+            color: #183153;
+            overflow-x: hidden;
+        }
+
+        /* Sidebar */
+        .admin-sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: var(--sidebar-width);
+            background: linear-gradient(180deg, var(--mv-navy-deep) 0%, #102a43 60%, #094552 100%);
+            color: #fff;
+            z-index: 1040;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.28s ease;
+            box-shadow: 4px 0 24px rgba(16, 42, 67, 0.14);
+        }
+
+        .sidebar-brand {
+            padding: 1.25rem 1.35rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .sidebar-brand-title {
+            font-size: 1.2rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-plus {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #12a89d, #087f8c);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.05rem;
+            box-shadow: 0 4px 12px rgba(18, 168, 157, 0.35);
+        }
+
+        .sidebar-nav-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.85rem 0.75rem 1.5rem;
+        }
+
+        .sidebar-nav-scroll::-webkit-scrollbar { width: 4px; }
+        .sidebar-nav-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 4px; }
+
+        .sidebar-group-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: rgba(255, 255, 255, 0.45);
+            padding: 0.85rem 0.85rem 0.35rem;
+        }
+
+        .sidebar-link {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            text-align: left;
+            padding: 0.65rem 0.9rem;
+            margin-bottom: 0.22rem;
+            border-radius: 11px;
+            border: none;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.78);
+            font-size: 0.89rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-decoration: none;
+        }
+
+        .sidebar-link .link-left {
+            display: flex;
+            align-items: center;
+            gap: 0.72rem;
+        }
+
+        .sidebar-link i {
+            font-size: 1.05rem;
+            width: 20px;
+            text-align: center;
+            color: rgba(165, 243, 235, 0.75);
+            transition: color 0.2s;
+        }
+
+        .sidebar-link:hover {
+            background: rgba(255, 255, 255, 0.09);
+            color: #ffffff;
+            transform: translateX(2px);
+        }
+
+        .sidebar-link.active {
+            background: linear-gradient(135deg, var(--mv-teal) 0%, var(--mv-mint) 100%);
+            color: #ffffff;
+            box-shadow: 0 6px 16px rgba(8, 127, 140, 0.35);
+        }
+
+        .sidebar-link.active i {
+            color: #ffffff;
+        }
+
+        .sidebar-footer {
+            padding: 0.9rem 1rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.09);
+            background: rgba(0, 0, 0, 0.14);
+        }
+
+        /* Main Workspace */
+        .admin-main {
+            margin-left: var(--sidebar-width);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            transition: margin-left 0.28s ease;
+        }
+
+        .admin-topbar {
+            position: sticky;
+            top: 0;
+            z-index: 1020;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--mv-border);
+            padding: 0.85rem 1.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+
+        .admin-content {
+            padding: 1.65rem 1.75rem 3rem;
+            flex: 1;
+        }
+
+        /* Cards & KPIs */
+        .dash-card {
+            background: #ffffff;
+            border: 1px solid var(--mv-border);
+            border-radius: 16px;
+            box-shadow: 0 4px 18px rgba(16, 42, 67, 0.04);
+            transition: box-shadow 0.2s ease, transform 0.2s ease;
+        }
+
+        .kpi-card {
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .kpi-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 26px rgba(8, 127, 140, 0.12);
+            border-color: rgba(8, 127, 140, 0.3);
+        }
+
+        .kpi-icon-box {
+            width: 50px;
+            height: 50px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.35rem;
+        }
+
+        .bg-teal-soft { background: rgba(8, 127, 140, 0.11); color: var(--mv-teal); }
+        .bg-emerald-soft { background: rgba(16, 185, 129, 0.12); color: #059669; }
+        .bg-indigo-soft { background: rgba(79, 70, 229, 0.11); color: #4f46e5; }
+        .bg-amber-soft { background: rgba(245, 158, 11, 0.14); color: #d97706; }
+        .bg-rose-soft { background: rgba(244, 63, 94, 0.12); color: #e11d48; }
+        .bg-sky-soft { background: rgba(14, 165, 233, 0.12); color: #0284c7; }
+
+        .btn-teal {
+            background: linear-gradient(135deg, var(--mv-teal) 0%, var(--mv-teal-dark) 100%);
+            color: #fff;
+            border: none;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(8, 127, 140, 0.24);
+        }
+        .btn-teal:hover {
+            background: linear-gradient(135deg, #0991a0 0%, #076c77 100%);
+            color: #fff;
+            transform: translateY(-1px);
+        }
+
+        .section-pane { display: none; animation: fadeSlide 0.22s ease; }
+        .section-pane.active { display: block; }
+
+        @keyframes fadeSlide {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Status Pills */
+        .status-pill {
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 0.32rem 0.68rem;
+            border-radius: 50px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+        }
+        .status-confirmed, .status-active, .status-completed { background: #dcfce7; color: #166534; }
+        .status-pending, .status-reschedule { background: #fef3c7; color: #92400e; }
+        .status-cancelled, .status-rejected, .status-inactive { background: #fee2e2; color: #991b1b; }
+
+        .table thead th {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748b;
+            font-weight: 700;
+            background: #f8fafc;
+            border-bottom: 1px solid var(--mv-border);
+            padding: 0.85rem 1rem;
+        }
+        .table tbody td {
+            padding: 0.85rem 1rem;
+            vertical-align: middle;
+            font-size: 0.89rem;
+            border-color: #f1f5f9;
+        }
+
+        .hero-banner {
+            background: linear-gradient(135deg, #0b3a4a 0%, #087f8c 65%, #12a89d 100%);
+            border-radius: 18px;
+            color: #ffffff;
+            padding: 1.5rem 1.75rem;
+            position: relative;
+            overflow: hidden;
+        }
+        .hero-banner::after {
+            content: "";
+            position: absolute;
+            right: -40px;
+            top: -50px;
+            width: 210px;
+            height: 210px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.08);
+            pointer-events: none;
+        }
+
+        .chart-container-lg { position: relative; height: 290px; width: 100%; }
+        .chart-container-md { position: relative; height: 250px; width: 100%; }
+
+        .filter-pill-btn {
+            border: 1px solid var(--mv-border);
+            background: #fff;
+            color: #475569;
+            font-size: 0.82rem;
+            font-weight: 600;
+            padding: 0.42rem 0.9rem;
+            border-radius: 50px;
+            transition: all 0.18s;
+        }
+        .filter-pill-btn.active, .filter-pill-btn:hover {
+            background: var(--mv-teal);
+            color: #fff;
+            border-color: var(--mv-teal);
+        }
+
+        .rx-pad {
+            border: 2px solid #087f8c;
+            border-radius: 14px;
+            padding: 1.5rem;
+            background: #ffffff;
+        }
+
+        /* Responsive Mobile Sidebar */
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.5);
+            z-index: 1035;
+        }
+        @media (max-width: 991.98px) {
+            .admin-sidebar { transform: translateX(-100%); }
+            .admin-sidebar.show { transform: translateX(0); }
+            .sidebar-backdrop.show { display: block; }
+            .admin-main { margin-left: 0; }
+            .admin-content { padding: 1.1rem; }
+            .admin-topbar { padding: 0.75rem 1rem; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleSidebar(false)"></div>
+
+<!-- SIDEBAR -->
+<aside class="admin-sidebar" id="adminSidebar">
+    <div class="sidebar-brand">
+        <a href="{% url 'admin_dashboard' %}" class="sidebar-brand-title">
+            <span class="brand-plus"><i class="bi bi-plus-lg"></i></span>
+            <span>MediVoice AI</span>
+        </a>
+        <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25" style="font-size:0.65rem;">ADMIN</span>
+    </div>
+
+    <div class="sidebar-nav-scroll">
+        <div class="sidebar-group-label">Core</div>
+        <button class="sidebar-link" data-section="overview" onclick="switchSection('overview')">
+            <span class="link-left"><i class="bi bi-grid-1x2-fill"></i> Dashboard Overview</span>
+        </button>
+        <button class="sidebar-link" data-section="appointments" onclick="switchSection('appointments')">
+            <span class="link-left"><i class="bi bi-calendar2-check-fill"></i> Appointments</span>
+            {% if kpis.pending_appointments > 0 %}
+            <span class="badge rounded-pill bg-warning text-dark" style="font-size:0.7rem;">{{ kpis.pending_appointments }}</span>
+            {% endif %}
+        </button>
+
+        <div class="sidebar-group-label">Clinical &amp; Staff</div>
+        <button class="sidebar-link" data-section="patients" onclick="switchSection('patients')">
+            <span class="link-left"><i class="bi bi-people-fill"></i> Patients</span>
+            <span class="badge rounded-pill bg-light bg-opacity-10 text-white" style="font-size:0.7rem;">{{ kpis.total_patients }}</span>
+        </button>
+        <button class="sidebar-link" data-section="doctors" onclick="switchSection('doctors')">
+            <span class="link-left"><i class="bi bi-heart-pulse-fill"></i> Doctors</span>
+            <span class="badge rounded-pill bg-light bg-opacity-10 text-white" style="font-size:0.7rem;">{{ kpis.total_doctors }}</span>
+        </button>
+        <button class="sidebar-link" data-section="receptionists" onclick="switchSection('receptionists')">
+            <span class="link-left"><i class="bi bi-person-badge-fill"></i> Receptionists</span>
+        </button>
+        <button class="sidebar-link" data-section="departments" onclick="switchSection('departments')">
+            <span class="link-left"><i class="bi bi-building-fill-add"></i> Departments</span>
+        </button>
+
+        <div class="sidebar-group-label">Records &amp; AI</div>
+        <button class="sidebar-link" data-section="prescriptions" onclick="switchSection('prescriptions')">
+            <span class="link-left"><i class="bi bi-file-earmark-medical-fill"></i> Prescriptions</span>
+        </button>
+        <button class="sidebar-link" data-section="reports" onclick="switchSection('reports')">
+            <span class="link-left"><i class="bi bi-clipboard2-pulse-fill"></i> Medical Reports</span>
+        </button>
+        <button class="sidebar-link" data-section="ai-assistant" onclick="switchSection('ai-assistant')">
+            <span class="link-left"><i class="bi bi-robot"></i> AI Assistant</span>
+            <span class="badge rounded-pill bg-success bg-opacity-75" style="font-size:0.65rem;">LIVE</span>
+        </button>
+
+        <div class="sidebar-group-label">System &amp; Analytics</div>
+        <button class="sidebar-link" data-section="notifications" onclick="switchSection('notifications')">
+            <span class="link-left"><i class="bi bi-bell-fill"></i> Notifications</span>
+            {% if kpis.unread_notifications > 0 %}
+            <span class="badge rounded-pill bg-danger" style="font-size:0.7rem;">{{ kpis.unread_notifications }}</span>
+            {% endif %}
+        </button>
+        <button class="sidebar-link" data-section="analytics" onclick="switchSection('analytics')">
+            <span class="link-left"><i class="bi bi-bar-chart-line-fill"></i> Reports &amp; Analytics</span>
+        </button>
+        <button class="sidebar-link" data-section="settings" onclick="switchSection('settings')">
+            <span class="link-left"><i class="bi bi-gear-fill"></i> Settings</span>
+        </button>
+    </div>
+
+    <div class="sidebar-footer">
+        <a href="{% url 'logout' %}" class="btn btn-danger btn-sm w-100 d-flex align-items-center justify-content-center gap-2 rounded-3 fw-bold">
+            <i class="bi bi-box-arrow-right"></i> Log Out
+        </a>
+    </div>
+</aside>
+
+<!-- MAIN CONTENT -->
+<div class="admin-main">
+    <!-- Top Header -->
+    <header class="admin-topbar">
+        <div class="d-flex align-items-center gap-3">
+            <button class="btn btn-light border d-lg-none" onclick="toggleSidebar(true)">
+                <i class="bi bi-list fs-5"></i>
+            </button>
+            <div>
+                <h5 class="mb-0 fw-bold text-dark" id="topbarTitle">Dashboard Overview</h5>
+                <small class="text-muted d-none d-sm-inline" id="topbarSubtitle">Complete hospital summary, live schedule &amp; AI insights</small>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 gap-md-3">
+            <div class="input-group input-group-sm d-none d-md-flex" style="width: 240px;">
+                <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" id="globalQuickSearch" class="form-control bg-light border-start-0" placeholder="Quick search current view...">
+            </div>
+
+            <span class="badge bg-teal-soft px-3 py-2 rounded-pill d-none d-md-inline-flex align-items-center gap-1" style="font-size:0.75rem;">
+                <i class="bi bi-eye-fill"></i> Admin View &amp; Manage Mode
+            </span>
+
+            <button class="btn btn-light border btn-sm position-relative rounded-circle p-2" onclick="switchSection('notifications')" title="Notifications">
+                <i class="bi bi-bell-fill text-secondary"></i>
+                {% if kpis.unread_notifications > 0 %}
+                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size:0.62rem;">
+                    {{ kpis.unread_notifications }}
+                </span>
+                {% endif %}
+            </button>
+
+            <div class="d-flex align-items-center gap-2 ps-2 border-start cursor-pointer" style="cursor:pointer;" onclick="switchSection('settings')">
+                <div class="rounded-circle bg-teal-soft fw-bold d-flex align-items-center justify-content-center" style="width:36px;height:36px;font-size:0.85rem;">
+                    {{ admin_user.full_name|slice:":1"|default:"A" }}
+                </div>
+                <div class="d-none d-xl-block lh-sm">
+                    <div class="fw-bold" style="font-size:0.84rem;">{{ admin_user.full_name|default:"Admin User" }}</div>
+                    <small class="text-muted" style="font-size:0.72rem;">Hospital Administrator</small>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Alerts / Messages -->
+    <div class="admin-content">
+        {% if messages %}
+            {% for msg in messages %}
+            <div class="alert alert-{% if msg.tags == 'error' %}danger{% else %}{{ msg.tags|default:'success' }}{% endif %} alert-dismissible fade show rounded-4 shadow-sm border-0 mb-3" role="alert">
+                <i class="bi {% if msg.tags == 'error' %}bi-exclamation-triangle-fill{% else %}bi-check-circle-fill{% endif %} me-2"></i>
+                {{ msg }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- ========================================================= -->
+        <!-- 1. DASHBOARD OVERVIEW -->
+        <!-- ========================================================= -->
+        <section id="section-overview" class="section-pane">
+            <div class="hero-banner mb-4">
+                <div class="row align-items-center">
+                    <div class="col-lg-8">
+                        <span class="badge bg-white bg-opacity-25 text-white mb-2 px-3 py-1 rounded-pill">
+                            <i class="bi bi-hospital me-1"></i> {{ hospital_setting.hospital_name|default:"MediVoice Smart Multi-Specialty Hospital" }}
+                        </span>
+                        <h3 class="fw-bold mb-1">Welcome back, {{ admin_user.full_name|default:"Administrator" }}!</h3>
+                        <p class="mb-0 opacity-75 small">
+                            OPD Hours: {{ hospital_setting.opening_time|time:"h:i A"|default:"08:00 AM" }} – {{ hospital_setting.closing_time|time:"h:i A"|default:"08:00 PM" }} &nbsp;|&nbsp;
+                            Emergency Helpline: {{ hospital_setting.emergency_contact|default:"+91 22 4001 9999" }} &nbsp;|&nbsp;
+                            {{ kpis.pending_appointments }} appointments awaiting approval.
+                        </p>
+                    </div>
+                    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+                        <button class="btn btn-light text-dark fw-bold rounded-3 me-2" onclick="switchSection('analytics')">
+                            <i class="bi bi-graph-up-arrow text-info me-1"></i> Analytics
+                        </button>
+                        <button class="btn btn-outline-light fw-semibold rounded-3" onclick="switchSection('appointments')">
+                            View Appointments <i class="bi bi-arrow-right ms-1"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4 KPI Cards -->
+            <div class="row g-3 mb-4">
+                <div class="col-sm-6 col-xl-3">
+                    <div class="dash-card kpi-card p-3 h-100" onclick="switchSection('appointments')">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="text-muted small fw-semibold">Total Appointments</div>
+                                <h2 class="fw-extrabold my-1 mb-0">{{ kpis.total_appointments }}</h2>
+                                <small class="text-warning fw-semibold"><i class="bi bi-clock-history me-1"></i>{{ kpis.pending_appointments }} Pending Approval</small>
+                            </div>
+                            <div class="kpi-icon-box bg-teal-soft"><i class="bi bi-calendar2-check-fill"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="dash-card kpi-card p-3 h-100" onclick="switchSection('patients')">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="text-muted small fw-semibold">Registered Patients</div>
+                                <h2 class="fw-extrabold my-1 mb-0">{{ kpis.total_patients }}</h2>
+                                <small class="text-success fw-semibold"><i class="bi bi-file-medical me-1"></i>{{ kpis.total_prescriptions }} Visits Logged</small>
+                            </div>
+                            <div class="kpi-icon-box bg-emerald-soft"><i class="bi bi-people-fill"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="dash-card kpi-card p-3 h-100" onclick="switchSection('doctors')">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="text-muted small fw-semibold">Specialist Doctors</div>
+                                <h2 class="fw-extrabold my-1 mb-0">{{ kpis.active_doctors }}<span class="fs-6 text-muted fw-normal">/{{ kpis.total_doctors }}</span></h2>
+                                <small class="text-primary fw-semibold"><i class="bi bi-building me-1"></i>Across {{ kpis.total_departments }} Departments</small>
+                            </div>
+                            <div class="kpi-icon-box bg-indigo-soft"><i class="bi bi-heart-pulse-fill"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="dash-card kpi-card p-3 h-100" onclick="switchSection('ai-assistant')">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="text-muted small fw-semibold">AI Assistant Sessions</div>
+                                <h2 class="fw-extrabold my-1 mb-0">{{ kpis.total_ai_sessions }}</h2>
+                                <small class="text-info fw-semibold"><i class="bi bi-stars me-1"></i>{{ kpis.avg_confidence }}% Avg Confidence</small>
+                            </div>
+                            <div class="kpi-icon-box bg-sky-soft"><i class="bi bi-robot"></i></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Row -->
+            <div class="row g-4 mb-4">
+                <div class="col-lg-8">
+                    <div class="dash-card p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div>
+                                <h6 class="fw-bold mb-0">7-Day Appointments &amp; Voice AI Bookings</h6>
+                                <small class="text-muted">Daily patient volume vs MediVoice AI bookings</small>
+                            </div>
+                            <button class="btn btn-sm btn-light border" onclick="switchSection('analytics')">Full Analytics</button>
+                        </div>
+                        <div class="chart-container-lg">
+                            <canvas id="overviewWeeklyChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="dash-card p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div>
+                                <h6 class="fw-bold mb-0">Department Load</h6>
+                                <small class="text-muted">Appointments by specialty</small>
+                            </div>
+                            <button class="btn btn-sm btn-light border" onclick="switchSection('departments')">Departments</button>
+                        </div>
+                        <div class="chart-container-lg">
+                            <canvas id="overviewDeptChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Row: Recent Appointments & Quick Hospital Summary -->
+            <div class="row g-4">
+                <div class="col-lg-8">
+                    <div class="dash-card overflow-hidden">
+                        <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                            <h6 class="fw-bold mb-0">Recent Appointments</h6>
+                            <button class="btn btn-sm btn-link text-decoration-none fw-bold" style="color:var(--mv-teal);" onclick="switchSection('appointments')">View All &rarr;</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Code</th>
+                                        <th>Patient</th>
+                                        <th>Doctor</th>
+                                        <th>Source</th>
+                                        <th>Status</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for a in appointments|slice:":5" %}
+                                    <tr>
+                                        <td class="fw-bold text-primary">{{ a.appointment_code }}</td>
+                                        <td>
+                                            <div class="fw-semibold">{{ a.patient.user.full_name }}</div>
+                                            <small class="text-muted">{{ a.appointment_date|date:"d M" }} • {{ a.appointment_time|time:"h:i A" }}</small>
+                                        </td>
+                                        <td>
+                                            <div>{{ a.doctor.user.full_name }}</div>
+                                            <small class="text-muted">{{ a.department.department_name }}</small>
+                                        </td>
+                                        <td>
+                                            {% if a.request_source == 'Voice' %}
+                                            <span class="badge bg-info bg-opacity-10 text-info"><i class="bi bi-mic-fill me-1"></i>Voice</span>
+                                            {% elif a.request_source == 'Text' %}
+                                            <span class="badge bg-primary bg-opacity-10 text-primary"><i class="bi bi-chat-dots-fill me-1"></i>Text</span>
+                                            {% else %}
+                                            <span class="badge bg-secondary bg-opacity-10 text-secondary"><i class="bi bi-person-badge me-1"></i>Desk</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <span class="status-pill {% if a.status == 'Confirmed' or a.status == 'Completed' %}status-confirmed{% elif a.status == 'Pending' or 'Reschedule' in a.status %}status-pending{% else %}status-cancelled{% endif %}">
+                                                {{ a.status }}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <button class="btn btn-sm btn-light border rounded-3 px-2 py-1" onclick="openAppointmentModal('{{ a.appointment_id }}')" title="View Appointment Details">
+                                                <i class="bi bi-eye me-1"></i> View
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-4">
+                    <div class="dash-card p-4 h-100">
+                        <h6 class="fw-bold mb-3">Quick Directory &amp; Shortcuts</h6>
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-light border text-start d-flex justify-content-between align-items-center p-2 px-3 rounded-3" onclick="switchSection('doctors')">
+                                <span><i class="bi bi-person-plus-fill text-teal me-2"></i> Manage Doctors ({{ kpis.total_doctors }})</span>
+                                <i class="bi bi-chevron-right text-muted"></i>
+                            </button>
+                            <button class="btn btn-light border text-start d-flex justify-content-between align-items-center p-2 px-3 rounded-3" onclick="switchSection('receptionists')">
+                                <span><i class="bi bi-person-badge text-primary me-2"></i> Receptionist Staff ({{ kpis.total_receptionists }})</span>
+                                <i class="bi bi-chevron-right text-muted"></i>
+                            </button>
+                            <button class="btn btn-light border text-start d-flex justify-content-between align-items-center p-2 px-3 rounded-3" onclick="switchSection('prescriptions')">
+                                <span><i class="bi bi-file-earmark-medical text-success me-2"></i> Prescriptions ({{ kpis.total_prescriptions }})</span>
+                                <i class="bi bi-chevron-right text-muted"></i>
+                            </button>
+                            <button class="btn btn-light border text-start d-flex justify-content-between align-items-center p-2 px-3 rounded-3" onclick="switchSection('reports')">
+                                <span><i class="bi bi-clipboard2-pulse text-danger me-2"></i> Lab Reports ({{ kpis.total_reports }})</span>
+                                <i class="bi bi-chevron-right text-muted"></i>
+                            </button>
+                            <button class="btn btn-light border text-start d-flex justify-content-between align-items-center p-2 px-3 rounded-3" onclick="switchSection('settings')">
+                                <span><i class="bi bi-gear-fill text-secondary me-2"></i> Hospital Settings</span>
+                                <i class="bi bi-chevron-right text-muted"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 2. APPOINTMENTS (VIEW-ONLY, SCHEDULE & STATISTICS) -->
+        <!-- ========================================================= -->
+        <section id="section-appointments" class="section-pane">
+            <!-- Admin Permission Banner -->
+            <div class="alert alert-light border d-flex flex-wrap justify-content-between align-items-center gap-2 rounded-4 mb-4 py-2 px-3 shadow-sm">
+                <div class="d-flex align-items-center gap-2 small">
+                    <span class="badge bg-teal-soft px-2 py-1"><i class="bi bi-shield-check me-1"></i>Admin Permissions</span>
+                    <span class="text-muted">You can view all appointments, today's queue, doctor-wise schedules &amp; statistics. <strong>Booking &amp; Confirm/Cancel</strong> actions are restricted to Receptionist/Doctor.</span>
+                </div>
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-teal appt-subtab-btn active" onclick="switchApptSubtab('list', this)">
+                        <i class="bi bi-table me-1"></i> Appointments List
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary appt-subtab-btn" onclick="switchApptSubtab('schedule', this)">
+                        <i class="bi bi-calendar-week me-1"></i> Doctor-wise Schedule
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary appt-subtab-btn" onclick="switchApptSubtab('stats', this)">
+                        <i class="bi bi-pie-chart-fill me-1"></i> Appointment Statistics
+                    </button>
+                </div>
+            </div>
+
+            <!-- 5 Appointment KPI Cards -->
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-4 col-xl">
+                    <div class="dash-card kpi-card p-3 h-100" onclick="quickFilterAppts('All')">
+                        <div class="text-muted small fw-semibold">Total Appointments</div>
+                        <h3 class="fw-bold mb-0 mt-1 text-dark">{{ kpis.total_appointments }}</h3>
+                        <small class="text-primary">All records</small>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl">
+                    <div class="dash-card kpi-card p-3 h-100" onclick="quickFilterAppts('Today')">
+                        <div class="text-muted small fw-semibold">Today's Appointments</div>
+                        <h3 class="fw-bold mb-0 mt-1" style="color:var(--mv-teal);">{{ kpis.today_appointments }}</h3>
+                        <small class="text-muted">{{ today_date|date:"d M Y" }}</small>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-xl">
+                    <div class="dash-card kpi-card p-3 h-100" onclick="quickFilterAppts('Pending')">
+                        <div class="text-muted small fw-semibold">Pending Appointments</div>
+                        <h3 class="fw-bold mb-0 mt-1 text-warning">{{ kpis.pending_appointments }}</h3>
+                        <small class="text-muted">Awaiting desk</small>
+                    </div>
+                </div>
+                <div class="col-6 col-md-6 col-xl">
+                    <div class="dash-card kpi-card p-3 h-100" onclick="quickFilterAppts('Confirmed')">
+                        <div class="text-muted small fw-semibold">Confirmed Appointments</div>
+                        <h3 class="fw-bold mb-0 mt-1 text-success">{{ kpis.confirmed_appointments }}</h3>
+                        <small class="text-muted">+ {{ kpis.completed_appointments }} Completed</small>
+                    </div>
+                </div>
+                <div class="col-12 col-md-6 col-xl">
+                    <div class="dash-card kpi-card p-3 h-100" onclick="quickFilterAppts('Cancelled')">
+                        <div class="text-muted small fw-semibold">Cancelled Appointments</div>
+                        <h3 class="fw-bold mb-0 mt-1 text-danger">{{ kpis.cancelled_appointments }}</h3>
+                        <small class="text-muted">Cancelled / Rejected</small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Subtab 1: Appointments List -->
+            <div id="appt-subtab-list" class="appt-subtab-pane">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                    <div class="d-flex flex-wrap gap-2" id="apptStatusFilters">
+                        <button class="filter-pill-btn active" data-filter="All" onclick="filterAppointments('All', this)">All ({{ kpis.total_appointments }})</button>
+                        <button class="filter-pill-btn" data-filter="Today" onclick="filterAppointments('Today', this)"><i class="bi bi-calendar-event me-1"></i>Today's ({{ kpis.today_appointments }})</button>
+                        <button class="filter-pill-btn" data-filter="Pending" onclick="filterAppointments('Pending', this)">Pending ({{ kpis.pending_appointments }})</button>
+                        <button class="filter-pill-btn" data-filter="Confirmed" onclick="filterAppointments('Confirmed', this)">Confirmed ({{ kpis.confirmed_appointments }})</button>
+                        <button class="filter-pill-btn" data-filter="Completed" onclick="filterAppointments('Completed', this)">Completed ({{ kpis.completed_appointments }})</button>
+                        <button class="filter-pill-btn" data-filter="Cancelled" onclick="filterAppointments('Cancelled', this)">Cancelled ({{ kpis.cancelled_appointments }})</button>
+                    </div>
+                </div>
+
+                <div class="dash-card overflow-hidden">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0 searchable-table" id="appointmentsTable">
+                            <thead>
+                                <tr>
+                                    <th>Code</th>
+                                    <th>Patient</th>
+                                    <th>Doctor &amp; Dept</th>
+                                    <th>Date &amp; Time</th>
+                                    <th>Type / Source</th>
+                                    <th>Reason</th>
+                                    <th>Status</th>
+                                    <th>Details</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for a in appointments %}
+                                <tr data-status="{{ a.status }}" data-today="{% if a.appointment_date == today_date %}true{% else %}false{% endif %}">
+                                    <td class="fw-bold">{{ a.appointment_code }}</td>
+                                    <td>
+                                        <div class="fw-semibold">{{ a.patient.user.full_name }}</div>
+                                        <small class="text-muted">{{ a.patient.patient_code }}</small>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold">{{ a.doctor.user.full_name }}</div>
+                                        <small class="text-muted">{{ a.department.department_name }}</small>
+                                    </td>
+                                    <td>
+                                        <div>
+                                            {{ a.appointment_date|date:"d M Y" }}
+                                            {% if a.appointment_date == today_date %}
+                                            <span class="badge bg-info bg-opacity-10 text-info ms-1" style="font-size:0.65rem;">Today</span>
+                                            {% endif %}
+                                        </div>
+                                        <small class="text-muted">{{ a.appointment_time|time:"h:i A" }}</small>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-light text-dark border">{{ a.appointment_type }}</span>
+                                        <span class="badge bg-info bg-opacity-10 text-info">{{ a.request_source }}</span>
+                                    </td>
+                                    <td style="max-width:210px;"><small class="text-muted">{{ a.reason_for_visit|default:"General Consultation"|truncatechars:48 }}</small></td>
+                                    <td>
+                                        <span class="status-pill {% if a.status == 'Confirmed' or a.status == 'Completed' %}status-confirmed{% elif a.status == 'Pending' or 'Reschedule' in a.status %}status-pending{% else %}status-cancelled{% endif %}">
+                                            {{ a.status }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <button type="button" class="btn btn-sm btn-light border rounded-3" onclick="openAppointmentModal('{{ a.appointment_id }}')">
+                                            <i class="bi bi-eye me-1"></i> View
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="8" class="text-center py-4 text-muted">No appointments found.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Subtab 2: Doctor-wise Schedule -->
+            <div id="appt-subtab-schedule" class="appt-subtab-pane d-none">
+                <div class="row g-3">
+                    {% for ds in doctor_schedules %}
+                    <div class="col-lg-6">
+                        <div class="dash-card p-4 h-100">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div>
+                                    <span class="badge bg-teal-soft mb-1">{{ ds.doctor.department.department_name }}</span>
+                                    <h5 class="fw-bold mb-0">{{ ds.doctor.user.full_name }}</h5>
+                                    <small class="text-muted">{{ ds.doctor.specialization }} • {{ ds.doctor.doctor_code }}</small>
+                                </div>
+                                <div class="text-end">
+                                    <span class="badge bg-light text-dark border">{{ ds.today_count }} Today</span>
+                                    <span class="badge bg-warning bg-opacity-25 text-dark">{{ ds.pending_count }} Pending</span>
+                                </div>
+                            </div>
+
+                            <!-- Availability Timings -->
+                            <div class="p-2 px-3 bg-light rounded-3 mb-3 small">
+                                <div class="fw-bold text-muted mb-1"><i class="bi bi-clock me-1"></i>OPD Availability Schedule</div>
+                                {% for av in ds.availabilities %}
+                                <div class="d-flex justify-content-between flex-wrap gap-2">
+                                    <span><strong>{{ av.day_of_week }}:</strong> {{ av.start_time|time:"h:i A" }} – {{ av.end_time|time:"h:i A" }}</span>
+                                    <span class="text-muted">Slot: {{ av.slot_duration_minutes }} min | Status: <strong class="text-success">{{ av.status }}</strong></span>
+                                </div>
+                                {% empty %}
+                                <span class="text-muted">Mon–Sat, 09:30 AM – 05:30 PM (20 min slots)</span>
+                                {% endfor %}
+                            </div>
+
+                            <!-- Doctor's Appointments List -->
+                            <div class="small fw-bold text-muted mb-2">Scheduled Patient Slots ({{ ds.appointments|length }})</div>
+                            <div class="list-group list-group-flush">
+                                {% for ap in ds.appointments|slice:":4" %}
+                                <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <span class="fw-semibold">{{ ap.patient.user.full_name }}</span>
+                                        <small class="text-muted d-block">{{ ap.appointment_date|date:"d M Y" }} • {{ ap.appointment_time|time:"h:i A" }} ({{ ap.appointment_type }})</small>
+                                    </div>
+                                    <span class="status-pill {% if ap.status == 'Confirmed' or ap.status == 'Completed' %}status-confirmed{% elif ap.status == 'Pending' or 'Reschedule' in ap.status %}status-pending{% else %}status-cancelled{% endif %}">
+                                        {{ ap.status }}
+                                    </span>
+                                </div>
+                                {% empty %}
+                                <div class="text-muted small py-2">No appointments currently assigned to this doctor.</div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Subtab 3: Appointment Statistics -->
+            <div id="appt-subtab-stats" class="appt-subtab-pane d-none">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <div class="dash-card p-3">
+                            <div class="text-muted small fw-semibold">Confirmation &amp; Completion Rate</div>
+                            <h3 class="fw-bold text-success mb-0 mt-1">{{ kpis.confirmation_rate }}%</h3>
+                            <small class="text-muted">Confirmed + Completed out of total</small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="dash-card p-3">
+                            <div class="text-muted small fw-semibold">Cancellation Rate</div>
+                            <h3 class="fw-bold text-danger mb-0 mt-1">{{ kpis.cancellation_rate }}%</h3>
+                            <small class="text-muted">Cancelled &amp; Rejected share</small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="dash-card p-3">
+                            <div class="text-muted small fw-semibold">Voice AI Booking Share</div>
+                            <h3 class="fw-bold text-info mb-0 mt-1">{{ kpis.voice_share }}%</h3>
+                            <small class="text-muted">Appointments initiated via Voice AI</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-4">
+                    <div class="col-lg-6">
+                        <div class="dash-card p-4 h-100">
+                            <h6 class="fw-bold mb-1">Appointments by Status</h6>
+                            <small class="text-muted d-block mb-3">Pending vs Confirmed vs Completed vs Cancelled</small>
+                            <div class="chart-container-md"><canvas id="apptStatsStatusChart"></canvas></div>
+                        </div>
+                    </div>
+                    <div class="col-lg-6">
+                        <div class="dash-card p-4 h-100">
+                            <h6 class="fw-bold mb-1">Bookings by Request Source</h6>
+                            <small class="text-muted d-block mb-3">Voice AI vs Text AI vs Front Desk Receptionist</small>
+                            <div class="chart-container-md"><canvas id="apptStatsSourceChart"></canvas></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 3. PATIENTS -->
+        <!-- ========================================================= -->
+        <section id="section-patients" class="section-pane">
+            <div class="dash-card overflow-hidden">
+                <div class="p-3 px-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h6 class="fw-bold mb-0">Patient Directory &amp; Medical History</h6>
+                        <small class="text-muted">Click "View History" on any patient to inspect visits, appointments &amp; emergency details</small>
+                    </div>
+                    <span class="badge bg-teal-soft px-3 py-2 rounded-pill">{{ kpis.total_patients }} Total Patients</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 searchable-table">
+                        <thead>
+                            <tr>
+                                <th>Patient Code</th>
+                                <th>Name &amp; Contact</th>
+                                <th>Demographics</th>
+                                <th>Blood Group</th>
+                                <th>Appointments / Visits</th>
+                                <th>Status</th>
+                                <th>History</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in patients %}
+                            <tr>
+                                <td class="fw-bold text-primary">{{ p.patient_code }}</td>
+                                <td>
+                                    <div class="fw-semibold">{{ p.user.full_name }}</div>
+                                    <small class="text-muted">{{ p.user.phone }} • {{ p.user.email }}</small>
+                                </td>
+                                <td>
+                                    <div>{{ p.gender|default:"-" }}</div>
+                                    <small class="text-muted">DOB: {{ p.date_of_birth|date:"d M Y"|default:"N/A" }}</small>
+                                </td>
+                                <td><span class="badge bg-danger bg-opacity-10 text-danger fw-bold px-2 py-1">{{ p.blood_group|default:"N/A" }}</span></td>
+                                <td>
+                                    <span class="badge bg-light text-dark border">{{ p.total_appts }} Appts</span>
+                                    <span class="badge bg-light text-dark border">{{ p.total_visits }} Visits</span>
+                                </td>
+                                <td><span class="status-pill status-active">{{ p.user.account_status }}</span></td>
+                                <td>
+                                    <button class="btn btn-sm btn-teal rounded-3" onclick="openPatientModal('{{ p.patient_id }}')">
+                                        <i class="bi bi-journal-medical me-1"></i> View History
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 4. DOCTORS -->
+        <!-- ========================================================= -->
+        <section id="section-doctors" class="section-pane">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h6 class="fw-bold mb-0">Medical Specialists Management</h6>
+                    <small class="text-muted">Add, edit, or update doctor availability &amp; consultation fees</small>
+                </div>
+                <button class="btn btn-teal rounded-3" data-bs-toggle="modal" data-bs-target="#addDoctorModal">
+                    <i class="bi bi-person-plus-fill me-1"></i> Add New Doctor
+                </button>
+            </div>
+
+            <div class="dash-card overflow-hidden">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 searchable-table">
+                        <thead>
+                            <tr>
+                                <th>Code</th>
+                                <th>Doctor</th>
+                                <th>Department</th>
+                                <th>Specialization</th>
+                                <th>Exp / Fee</th>
+                                <th>Appointments</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for d in doctors %}
+                            <tr>
+                                <td class="fw-bold">{{ d.doctor_code }}</td>
+                                <td>
+                                    <div class="fw-semibold">{{ d.user.full_name }}</div>
+                                    <small class="text-muted">{{ d.qualification }} • {{ d.user.phone }}</small>
+                                </td>
+                                <td><span class="badge bg-teal-soft px-2 py-1">{{ d.department.department_name }}</span></td>
+                                <td>{{ d.specialization }}</td>
+                                <td>
+                                    <div>{{ d.experience_years }} yrs</div>
+                                    <small class="text-success fw-bold">₹{{ d.consultation_fee|default:"500" }}</small>
+                                </td>
+                                <td><span class="badge bg-light text-dark border">{{ d.total_appts }} bookings</span></td>
+                                <td>
+                                    <span class="status-pill {% if d.user.account_status == 'Active' %}status-active{% else %}status-inactive{% endif %}">
+                                        {{ d.user.account_status }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="d-flex gap-1">
+                                        <button class="btn btn-sm btn-outline-primary rounded-3"
+                                            onclick="openEditDoctorModal('{{ d.doctor_id }}', '{{ d.user.full_name|escapejs }}', '{{ d.user.phone|escapejs }}', '{{ d.department.department_id }}', '{{ d.qualification|escapejs }}', '{{ d.specialization|escapejs }}', '{{ d.experience_years }}', '{{ d.consultation_fee|default:500 }}', '{{ d.user.account_status }}', '{{ d.bio|default:''|escapejs }}')">
+                                            <i class="bi bi-pencil-square"></i> Edit
+                                        </button>
+                                        <form method="POST" class="d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="toggle_doctor_status">
+                                            <input type="hidden" name="doctor_id" value="{{ d.doctor_id }}">
+                                            <input type="hidden" name="redirect_tab" value="doctors">
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary rounded-3" title="Toggle Active/Inactive">
+                                                <i class="bi bi-power"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 5. RECEPTIONISTS -->
+        <!-- ========================================================= -->
+        <section id="section-receptionists" class="section-pane">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h6 class="fw-bold mb-0">Receptionist &amp; Front-Desk Staff</h6>
+                    <small class="text-muted">Manage front-desk staff accounts, designations &amp; access status</small>
+                </div>
+                <button class="btn btn-teal rounded-3" data-bs-toggle="modal" data-bs-target="#addReceptionistModal">
+                    <i class="bi bi-person-plus-fill me-1"></i> Add Receptionist
+                </button>
+            </div>
+
+            <div class="dash-card overflow-hidden">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 searchable-table">
+                        <thead>
+                            <tr>
+                                <th>Employee Code</th>
+                                <th>Staff Name</th>
+                                <th>Contact</th>
+                                <th>Designation</th>
+                                <th>Joining Date</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in receptionists %}
+                            <tr>
+                                <td class="fw-bold text-primary">{{ r.employee_code }}</td>
+                                <td class="fw-semibold">{{ r.user.full_name }}</td>
+                                <td>
+                                    <div>{{ r.user.phone }}</div>
+                                    <small class="text-muted">{{ r.user.email }}</small>
+                                </td>
+                                <td>{{ r.designation|default:"Front Desk Staff" }}</td>
+                                <td>{{ r.joining_date|date:"d M Y"|default:"-" }}</td>
+                                <td>
+                                    <span class="status-pill {% if r.user.account_status == 'Active' %}status-active{% else %}status-inactive{% endif %}">
+                                        {{ r.user.account_status }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="d-flex gap-1">
+                                        <button class="btn btn-sm btn-outline-primary rounded-3"
+                                            onclick="openEditReceptionistModal('{{ r.receptionist_id }}', '{{ r.user.full_name|escapejs }}', '{{ r.user.phone|escapejs }}', '{{ r.designation|default:''|escapejs }}', '{{ r.joining_date|date:'Y-m-d' }}', '{{ r.user.account_status }}')">
+                                            <i class="bi bi-pencil-square"></i> Edit
+                                        </button>
+                                        <form method="POST" class="d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="toggle_receptionist_status">
+                                            <input type="hidden" name="receptionist_id" value="{{ r.receptionist_id }}">
+                                            <input type="hidden" name="redirect_tab" value="receptionists">
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary rounded-3" title="Toggle Status">
+                                                <i class="bi bi-power"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 6. DEPARTMENTS -->
+        <!-- ========================================================= -->
+        <section id="section-departments" class="section-pane">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h6 class="fw-bold mb-0">Hospital Clinical Departments</h6>
+                    <small class="text-muted">Manage medical wings, extensions, and assigned specialists</small>
+                </div>
+                <button class="btn btn-teal rounded-3" data-bs-toggle="modal" data-bs-target="#addDepartmentModal">
+                    <i class="bi bi-plus-lg me-1"></i> Add Department
+                </button>
+            </div>
+
+            <div class="row g-3">
+                {% for dept in departments %}
+                <div class="col-md-6 col-xl-4">
+                    <div class="dash-card p-4 h-100 d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div class="kpi-icon-box bg-teal-soft"><i class="bi bi-hospital-fill"></i></div>
+                                <span class="status-pill {% if dept.status == 'Active' %}status-active{% else %}status-inactive{% endif %}">
+                                    {{ dept.status }}
+                                </span>
+                            </div>
+                            <h5 class="fw-bold mb-1">{{ dept.department_name }}</h5>
+                            <p class="text-muted small mb-3">{{ dept.description|default:"Specialized hospital medical department." }}</p>
+                        </div>
+                        <div>
+                            <div class="d-flex justify-content-between small text-muted border-top pt-3 mb-3">
+                                <span><i class="bi bi-geo-alt me-1"></i>{{ dept.location|default:"Main Building" }}</span>
+                                <span><i class="bi bi-telephone me-1"></i>{{ dept.contact_number|default:"N/A" }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <span class="badge bg-light text-dark border me-1">{{ dept.doctor_count }} Doctors</span>
+                                    <span class="badge bg-light text-dark border">{{ dept.appt_count }} Appts</span>
+                                </div>
+                                <div class="d-flex gap-1">
+                                    <button class="btn btn-sm btn-outline-primary rounded-3"
+                                        onclick="openEditDepartmentModal('{{ dept.department_id }}', '{{ dept.department_name|escapejs }}', '{{ dept.location|default:''|escapejs }}', '{{ dept.contact_number|default:''|escapejs }}', '{{ dept.description|default:''|escapejs }}', '{{ dept.status }}')">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="toggle_department_status">
+                                        <input type="hidden" name="department_id" value="{{ dept.department_id }}">
+                                        <input type="hidden" name="redirect_tab" value="departments">
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary rounded-3" title="Toggle Status"><i class="bi bi-power"></i></button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 7. PRESCRIPTIONS -->
+        <!-- ========================================================= -->
+        <section id="section-prescriptions" class="section-pane">
+            <div class="dash-card overflow-hidden">
+                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-0">Clinical Prescriptions &amp; Visit Notes</h6>
+                        <small class="text-muted">View digital prescriptions, diagnosis summaries &amp; print Rx sheets</small>
+                    </div>
+                    <span class="badge bg-emerald-soft px-3 py-2 rounded-pill">{{ kpis.total_prescriptions }} Prescriptions</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 searchable-table">
+                        <thead>
+                            <tr>
+                                <th>Visit ID</th>
+                                <th>Patient</th>
+                                <th>Doctor &amp; Dept</th>
+                                <th>Visit Date</th>
+                                <th>Diagnosis</th>
+                                <th>Status</th>
+                                <th>Prescription</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in prescriptions %}
+                            <tr>
+                                <td class="fw-bold">#RX-{{ v.visit_id }}</td>
+                                <td>
+                                    <div class="fw-semibold">{{ v.patient.user.full_name }}</div>
+                                    <small class="text-muted">{{ v.patient.patient_code }}</small>
+                                </td>
+                                <td>
+                                    <div>{{ v.doctor.user.full_name }}</div>
+                                    <small class="text-muted">{{ v.doctor.department.department_name }}</small>
+                                </td>
+                                <td>{{ v.visit_date|date:"d M Y, h:i A" }}</td>
+                                <td><span class="fw-medium">{{ v.diagnosis_notes|default:"Clinical Evaluation"|truncatechars:42 }}</span></td>
+                                <td><span class="status-pill status-completed">{{ v.visit_status }}</span></td>
+                                <td>
+                                    <button class="btn btn-sm btn-teal rounded-3"
+                                        onclick="openRxModal('RX-{{ v.visit_id }}', '{{ v.patient.user.full_name|escapejs }}', '{{ v.patient.patient_code }}', '{{ v.doctor.user.full_name|escapejs }}', '{{ v.doctor.department.department_name|escapejs }}', '{{ v.visit_date|date:'d M Y' }}', '{{ v.chief_complaint|default:''|escapejs }}', '{{ v.observations|default:''|escapejs }}', '{{ v.diagnosis_notes|default:''|escapejs }}', '{{ v.treatment_notes|default:''|escapejs }}')">
+                                        <i class="bi bi-file-earmark-medical me-1"></i> View Rx
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 8. MEDICAL REPORTS -->
+        <!-- ========================================================= -->
+        <section id="section-reports" class="section-pane">
+            <div class="dash-card overflow-hidden">
+                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-0">Diagnostic &amp; Lab Medical Reports</h6>
+                        <small class="text-muted">Patient radiology, pathology, ECG &amp; scan reports</small>
+                    </div>
+                    <span class="badge bg-indigo-soft px-3 py-2 rounded-pill">{{ kpis.total_reports }} Reports Uploaded</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 searchable-table">
+                        <thead>
+                            <tr>
+                                <th>Report Title</th>
+                                <th>Patient</th>
+                                <th>Category</th>
+                                <th>File Info</th>
+                                <th>Report Date</th>
+                                <th>Visibility</th>
+                                <th>Preview</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rep in health_reports %}
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">{{ rep.report_title }}</div>
+                                    <small class="text-muted">{{ rep.file_name }}</small>
+                                </td>
+                                <td>
+                                    <div class="fw-semibold">{{ rep.patient.user.full_name }}</div>
+                                    <small class="text-muted">{{ rep.patient.patient_code }}</small>
+                                </td>
+                                <td><span class="badge bg-primary bg-opacity-10 text-primary">{{ rep.report_type.type_name }}</span></td>
+                                <td><span class="badge bg-light text-dark border">{{ rep.file_type }}</span></td>
+                                <td>{{ rep.report_date|date:"d M Y"|default:"-" }}</td>
+                                <td><span class="status-pill status-active">{{ rep.visibility_status }}</span></td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary rounded-3"
+                                        onclick="openReportModal('{{ rep.report_title|escapejs }}', '{{ rep.patient.user.full_name|escapejs }} ({{ rep.patient.patient_code }})', '{{ rep.report_type.type_name|escapejs }}', '{{ rep.report_date|date:'d M Y' }}', '{{ rep.file_name|escapejs }}', '{{ rep.description|default:'No clinical remarks.'|escapejs }}')">
+                                        <i class="bi bi-eye me-1"></i> Preview
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 9. AI ASSISTANT -->
+        <!-- ========================================================= -->
+        <section id="section-ai-assistant" class="section-pane">
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <div class="dash-card p-3">
+                        <div class="text-muted small fw-semibold">Total AI Conversations</div>
+                        <h3 class="fw-bold mb-0 mt-1">{{ kpis.total_ai_sessions }}</h3>
+                        <small class="text-success">Voice &amp; Text Channels Active</small>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="dash-card p-3">
+                        <div class="text-muted small fw-semibold">Messages Processed</div>
+                        <h3 class="fw-bold mb-0 mt-1">{{ kpis.total_ai_messages }}</h3>
+                        <small class="text-primary">Real-time NLP Intent Matching</small>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="dash-card p-3">
+                        <div class="text-muted small fw-semibold">Mean Confidence Score</div>
+                        <h3 class="fw-bold mb-0 mt-1 text-info">{{ kpis.avg_confidence }}%</h3>
+                        <small class="text-muted">MediVoice Neural Engine</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4 mb-4">
+                <div class="col-lg-5">
+                    <div class="dash-card p-4 h-100">
+                        <h6 class="fw-bold mb-3">AI Channel Split (Voice vs Text vs Desk)</h6>
+                        <div class="chart-container-md"><canvas id="aiChannelChart"></canvas></div>
+                    </div>
+                </div>
+                <div class="col-lg-7">
+                    <div class="dash-card p-4 h-100">
+                        <h6 class="fw-bold mb-3">Top Detected Patient Intents</h6>
+                        <div class="chart-container-md"><canvas id="aiIntentChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-lg-7">
+                    <div class="dash-card overflow-hidden h-100">
+                        <div class="p-3 px-4 border-bottom"><h6 class="fw-bold mb-0">Recent AI Assistant Sessions</h6></div>
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead>
+                                    <tr><th>Session</th><th>User</th><th>Channel</th><th>Status</th><th>Transcript</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for s in assistant_sessions %}
+                                    <tr>
+                                        <td class="fw-bold">{{ s.session_code }}</td>
+                                        <td>{{ s.user.full_name }}</td>
+                                        <td>
+                                            {% if s.channel == 'Voice' %}
+                                            <span class="badge bg-info bg-opacity-10 text-info"><i class="bi bi-mic-fill me-1"></i>Voice</span>
+                                            {% else %}
+                                            <span class="badge bg-primary bg-opacity-10 text-primary"><i class="bi bi-chat-text-fill me-1"></i>Text</span>
+                                            {% endif %}
+                                        </td>
+                                        <td><span class="status-pill status-confirmed">{{ s.session_status }}</span></td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-teal btn-light border rounded-3" onclick="openTranscriptModal('{{ s.session_id }}')">
+                                                <i class="bi bi-chat-left-quote me-1"></i> View Chat
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-5">
+                    <div class="dash-card p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h6 class="fw-bold mb-0">Hospital FAQs Knowledge Base</h6>
+                            <button class="btn btn-sm btn-teal rounded-3" data-bs-toggle="modal" data-bs-target="#addFaqModal">
+                                <i class="bi bi-plus"></i> Add FAQ
+                            </button>
+                        </div>
+                        <div class="list-group list-group-flush">
+                            {% for f in faqs %}
+                            <div class="list-group-item px-0 py-2">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div>
+                                        <div class="fw-semibold small">{{ f.question }}</div>
+                                        <small class="text-muted">{{ f.answer|truncatechars:85 }}</small>
+                                    </div>
+                                    <form method="POST">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="toggle_faq_status">
+                                        <input type="hidden" name="faq_id" value="{{ f.faq_id }}">
+                                        <input type="hidden" name="redirect_tab" value="ai-assistant">
+                                        <button class="badge border-0 {% if f.status == 'Active' %}bg-success{% else %}bg-secondary{% endif %}">{{ f.status }}</button>
+                                    </form>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 10. NOTIFICATIONS -->
+        <!-- ========================================================= -->
+        <section id="section-notifications" class="section-pane">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                <div>
+                    <h6 class="fw-bold mb-0">System Alerts &amp; Notifications</h6>
+                    <small class="text-muted">{{ kpis.unread_notifications }} unread alerts across InApp, Email &amp; SMS</small>
+                </div>
+                <div class="d-flex gap-2">
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="mark_all_notifications_read">
+                        <input type="hidden" name="redirect_tab" value="notifications">
+                        <button type="submit" class="btn btn-light border rounded-3"><i class="bi bi-check2-all me-1"></i> Mark All Read</button>
+                    </form>
+                    <button class="btn btn-teal rounded-3" data-bs-toggle="modal" data-bs-target="#sendNotificationModal">
+                        <i class="bi bi-send-fill me-1"></i> Send Notification
+                    </button>
+                </div>
+            </div>
+
+            <div class="dash-card overflow-hidden">
+                <div class="list-group list-group-flush">
+                    {% for n in notifications %}
+                    <div class="list-group-item p-3 px-4 {% if not n.is_read %}bg-info bg-opacity-10{% endif %}">
+                        <div class="d-flex justify-content-between align-items-start gap-3">
+                            <div class="d-flex gap-3">
+                                <div class="kpi-icon-box {% if not n.is_read %}bg-teal-soft{% else %}bg-light text-secondary{% endif %}" style="width:42px;height:42px;font-size:1.1rem;">
+                                    <i class="bi {% if n.channel == 'Email' %}bi-envelope-fill{% elif n.channel == 'SMS' %}bi-phone-fill{% else %}bi-bell-fill{% endif %}"></i>
+                                </div>
+                                <div>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <span class="fw-bold">{{ n.title }}</span>
+                                        <span class="badge bg-light text-dark border">{{ n.channel }}</span>
+                                        <span class="badge bg-secondary bg-opacity-10 text-secondary">{{ n.notification_type }}</span>
+                                        {% if not n.is_read %}<span class="badge bg-danger">New</span>{% endif %}
+                                    </div>
+                                    <p class="mb-1 small text-secondary mt-1">{{ n.message }}</p>
+                                    <small class="text-muted">To: {{ n.user.full_name }} • {{ n.created_at|date:"d M Y, h:i A" }}</small>
+                                </div>
+                            </div>
+                            {% if not n.is_read %}
+                            <form method="POST">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="mark_notification_read">
+                                <input type="hidden" name="notification_id" value="{{ n.notification_id }}">
+                                <input type="hidden" name="redirect_tab" value="notifications">
+                                <button type="submit" class="btn btn-sm btn-outline-success rounded-3">Mark Read</button>
+                            </form>
+                            {% else %}
+                            <span class="text-success small fw-semibold"><i class="bi bi-check2"></i> Read</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 11. REPORTS & ANALYTICS -->
+        <!-- ========================================================= -->
+        <section id="section-analytics" class="section-pane">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h6 class="fw-bold mb-0">Hospital Statistics &amp; Interactive Analytics</h6>
+                    <small class="text-muted">Multi-dimensional performance trends, doctor load &amp; AI adoption</small>
+                </div>
+                <button class="btn btn-light border rounded-3" onclick="window.print()">
+                    <i class="bi bi-printer-fill me-1"></i> Print Report
+                </button>
+            </div>
+
+            <div class="row g-4 mb-4">
+                <div class="col-lg-7">
+                    <div class="dash-card p-4 h-100">
+                        <h6 class="fw-bold mb-1">6-Month Appointments &amp; AI Query Growth</h6>
+                        <small class="text-muted d-block mb-3">Total bookings vs completed consultations vs AI interactions</small>
+                        <div class="chart-container-lg"><canvas id="analyticsMonthlyChart"></canvas></div>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="dash-card p-4 h-100">
+                        <h6 class="fw-bold mb-1">Appointment Status Distribution</h6>
+                        <small class="text-muted d-block mb-3">Current workflow status breakdown</small>
+                        <div class="chart-container-lg"><canvas id="analyticsStatusChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <div class="dash-card p-4 h-100">
+                        <h6 class="fw-bold mb-1">Doctor Appointment Workload</h6>
+                        <small class="text-muted d-block mb-3">Consultations assigned per specialist</small>
+                        <div class="chart-container-md"><canvas id="analyticsDoctorChart"></canvas></div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="dash-card p-4 h-100">
+                        <h6 class="fw-bold mb-1">Department-wise Doctors &amp; Appointments</h6>
+                        <small class="text-muted d-block mb-3">Capacity vs patient demand by department</small>
+                        <div class="chart-container-md"><canvas id="analyticsDeptBarChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 12. SETTINGS -->
+        <!-- ========================================================= -->
+        <section id="section-settings" class="section-pane">
+            <div class="row g-4">
+                <div class="col-lg-7">
+                    <div class="dash-card p-4">
+                        <h5 class="fw-bold mb-1"><i class="bi bi-hospital text-teal me-2"></i>Hospital Profile &amp; Operating Settings</h5>
+                        <p class="text-muted small mb-4">Updates reflect across the hospital website &amp; AI Assistant answers</p>
+                        <form method="POST">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="update_hospital_settings">
+                            <input type="hidden" name="redirect_tab" value="settings">
+                            <div class="row g-3">
+                                <div class="col-12">
+                                    <label class="form-label small fw-bold">Hospital Name</label>
+                                    <input type="text" name="hospital_name" class="form-control" value="{{ hospital_setting.hospital_name|default:'' }}" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Contact Number</label>
+                                    <input type="text" name="contact_number" class="form-control" value="{{ hospital_setting.contact_number|default:'' }}">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Emergency Helpline</label>
+                                    <input type="text" name="emergency_contact" class="form-control" value="{{ hospital_setting.emergency_contact|default:'' }}">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Contact Email</label>
+                                    <input type="email" name="contact_email" class="form-control" value="{{ hospital_setting.contact_email|default:'' }}">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Website URL</label>
+                                    <input type="text" name="website_url" class="form-control" value="{{ hospital_setting.website_url|default:'' }}">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold">Opening Time</label>
+                                    <input type="time" name="opening_time" class="form-control" value="{{ hospital_setting.opening_time|time:'H:i' }}">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold">Closing Time</label>
+                                    <input type="time" name="closing_time" class="form-control" value="{{ hospital_setting.closing_time|time:'H:i' }}">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold">Working Days</label>
+                                    <input type="text" name="working_days" class="form-control" value="{{ hospital_setting.working_days|default:'' }}">
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-bold">Hospital Address</label>
+                                    <textarea name="hospital_address" rows="2" class="form-control">{{ hospital_setting.hospital_address|default:'' }}</textarea>
+                                </div>
+                                <div class="col-12 text-end">
+                                    <button type="submit" class="btn btn-teal rounded-3 px-4"><i class="bi bi-save me-1"></i> Save Hospital Settings</button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="col-lg-5">
+                    <div class="dash-card p-4 mb-4">
+                        <h5 class="fw-bold mb-1"><i class="bi bi-person-gear text-primary me-2"></i>Admin Profile</h5>
+                        <p class="text-muted small mb-3">Manage your administrator account details</p>
+                        <form method="POST">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="update_admin_profile">
+                            <input type="hidden" name="redirect_tab" value="settings">
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Full Name</label>
+                                <input type="text" name="full_name" class="form-control" value="{{ admin_user.full_name|default:'' }}" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Email Address</label>
+                                <input type="email" name="email" class="form-control" value="{{ admin_user.email|default:'' }}" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Phone</label>
+                                <input type="text" name="phone" class="form-control" value="{{ admin_user.phone|default:'' }}" required>
+                            </div>
+                            <button type="submit" class="btn btn-outline-primary rounded-3 w-100 fw-semibold">Update Profile</button>
+                        </form>
+                    </div>
+
+                    <div class="dash-card p-4">
+                        <h6 class="fw-bold mb-3"><i class="bi bi-shield-lock-fill text-success me-2"></i>Recent Security Audit Logs</h6>
+                        <div class="list-group list-group-flush">
+                            {% for log in audit_logs|slice:":5" %}
+                            <div class="list-group-item px-0 py-2">
+                                <div class="d-flex justify-content-between">
+                                    <span class="badge bg-light text-dark border">{{ log.action_type }}</span>
+                                    <small class="text-muted">{{ log.created_at|date:"d M, h:i A" }}</small>
+                                </div>
+                                <div class="small mt-1">{{ log.description|truncatechars:70 }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODALS -->
+<!-- ========================================================= -->
+
+<!-- Appointment View-Only Details Modal -->
+<div class="modal fade" id="appointmentDetailsModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold" id="apptModalTitle">Appointment Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="apptModalBody"></div>
+            <div class="modal-footer border-top d-flex justify-content-between">
+                <small class="text-muted"><i class="bi bi-lock-fill me-1"></i>View-Only (Admin)</small>
+                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Doctor Modal -->
+<div class="modal fade" id="addDoctorModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Add Specialist Doctor</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_doctor">
+                <input type="hidden" name="redirect_tab" value="doctors">
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Full Name</label>
+                        <input type="text" name="full_name" class="form-control" placeholder="Dr. Rajesh Gupta" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Department</label>
+                        <select name="department_id" class="form-select" required>
+                            {% for dept in departments %}
+                            <option value="{{ dept.department_id }}">{{ dept.department_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Email</label>
+                        <input type="email" name="email" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Phone</label>
+                        <input type="text" name="phone" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Qualification</label>
+                        <input type="text" name="qualification" class="form-control" placeholder="MBBS, MD" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Specialization</label>
+                        <input type="text" name="specialization" class="form-control" placeholder="Senior Consultant" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Experience (Years)</label>
+                        <input type="number" name="experience_years" class="form-control" value="5" min="1" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Consultation Fee (₹)</label>
+                        <input type="number" name="consultation_fee" class="form-control" value="800" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Bio</label>
+                        <textarea name="bio" rows="2" class="form-control"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal">Save Doctor</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Doctor Modal -->
+<div class="modal fade" id="editDoctorModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Edit Doctor Profile</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit_doctor">
+                <input type="hidden" name="redirect_tab" value="doctors">
+                <input type="hidden" name="doctor_id" id="editDocId">
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Full Name</label>
+                        <input type="text" name="full_name" id="editDocName" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Phone</label>
+                        <input type="text" name="phone" id="editDocPhone" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Department</label>
+                        <select name="department_id" id="editDocDept" class="form-select" required>
+                            {% for dept in departments %}
+                            <option value="{{ dept.department_id }}">{{ dept.department_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Status</label>
+                        <select name="account_status" id="editDocStatus" class="form-select">
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Qualification</label>
+                        <input type="text" name="qualification" id="editDocQual" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Specialization</label>
+                        <input type="text" name="specialization" id="editDocSpec" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Experience (Years)</label>
+                        <input type="number" name="experience_years" id="editDocExp" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Consultation Fee (₹)</label>
+                        <input type="number" name="consultation_fee" id="editDocFee" class="form-control" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Bio</label>
+                        <textarea name="bio" id="editDocBio" rows="2" class="form-control"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal">Update Doctor</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Add Receptionist Modal -->
+<div class="modal fade" id="addReceptionistModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Add Receptionist Account</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_receptionist">
+                <input type="hidden" name="redirect_tab" value="receptionists">
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Full Name</label>
+                        <input type="text" name="full_name" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Email</label>
+                        <input type="email" name="email" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Phone</label>
+                        <input type="text" name="phone" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Designation</label>
+                        <input type="text" name="designation" class="form-control" value="Front Desk Coordinator">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Joining Date</label>
+                        <input type="date" name="joining_date" class="form-control">
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal">Create Account</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Receptionist Modal -->
+<div class="modal fade" id="editReceptionistModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Edit Receptionist</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit_receptionist">
+                <input type="hidden" name="redirect_tab" value="receptionists">
+                <input type="hidden" name="receptionist_id" id="editRecId">
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Full Name</label>
+                        <input type="text" name="full_name" id="editRecName" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Phone</label>
+                        <input type="text" name="phone" id="editRecPhone" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Designation</label>
+                        <input type="text" name="designation" id="editRecDesig" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Joining Date</label>
+                        <input type="date" name="joining_date" id="editRecJoin" class="form-control">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Account Status</label>
+                        <select name="account_status" id="editRecStatus" class="form-select">
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Add Department Modal -->
+<div class="modal fade" id="addDepartmentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Add Department</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_department">
+                <input type="hidden" name="redirect_tab" value="departments">
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Department Name</label>
+                        <input type="text" name="department_name" class="form-control" placeholder="e.g. Ophthalmology" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Location / Wing</label>
+                        <input type="text" name="location" class="form-control" placeholder="Block B - 2nd Floor">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Extension / Phone</label>
+                        <input type="text" name="contact_number" class="form-control" placeholder="+91 22 4001 1109">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Description</label>
+                        <textarea name="description" rows="2" class="form-control"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal">Create Department</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Department Modal -->
+<div class="modal fade" id="editDepartmentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Edit Department</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit_department">
+                <input type="hidden" name="redirect_tab" value="departments">
+                <input type="hidden" name="department_id" id="editDeptId">
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Department Name</label>
+                        <input type="text" name="department_name" id="editDeptName" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Location</label>
+                        <input type="text" name="location" id="editDeptLoc" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Contact Number</label>
+                        <input type="text" name="contact_number" id="editDeptPhone" class="form-control">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Status</label>
+                        <select name="status" id="editDeptStatus" class="form-select">
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Description</label>
+                        <textarea name="description" id="editDeptDesc" rows="2" class="form-control"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Patient History Modal -->
+<div class="modal fade" id="patientHistoryModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold" id="patModalTitle">Patient Medical History</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="patModalBody"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Prescription Rx Modal -->
+<div class="modal fade" id="rxModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Digital Clinical Prescription</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="rx-pad" id="rxPrintContent">
+                    <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+                        <div>
+                            <h5 class="fw-bold mb-0 text-teal" style="color:#087f8c;">✚ MediVoice Smart Hospital</h5>
+                            <small class="text-muted" id="rxDoctorLine"></small>
+                        </div>
+                        <div class="text-end">
+                            <span class="badge bg-dark" id="rxCodeBadge"></span>
+                            <div class="small text-muted mt-1" id="rxDateLine"></div>
+                        </div>
+                    </div>
+                    <div class="row mb-3 small">
+                        <div class="col-md-6"><strong>Patient:</strong> <span id="rxPatientLine"></span></div>
+                        <div class="col-md-6"><strong>Vitals / Obs:</strong> <span id="rxObsLine"></span></div>
+                    </div>
+                    <div class="mb-3">
+                        <div class="small fw-bold text-uppercase text-muted">Chief Complaint &amp; Diagnosis</div>
+                        <div class="p-2 bg-light rounded-3 mt-1">
+                            <div class="small"><strong>Complaint:</strong> <span id="rxComplaint"></span></div>
+                            <div class="small mt-1"><strong>Diagnosis:</strong> <span id="rxDiagnosis" class="fw-bold text-primary"></span></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="small fw-bold text-uppercase text-muted mb-1">℞ Prescribed Treatment &amp; Advice</div>
+                        <pre class="p-3 bg-light rounded-3 mb-0 small" style="white-space:pre-wrap;font-family:inherit;" id="rxTreatment"></pre>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button class="btn btn-teal" onclick="window.print()"><i class="bi bi-printer me-1"></i> Print Rx</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Medical Report Preview Modal -->
+<div class="modal fade" id="reportModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold" id="repModalTitle">Report Preview</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="p-3 bg-light rounded-3 mb-3 small">
+                    <div><strong>Patient:</strong> <span id="repModalPatient"></span></div>
+                    <div class="mt-1"><strong>Category:</strong> <span id="repModalCategory"></span> &nbsp;|&nbsp; <strong>Date:</strong> <span id="repModalDate"></span></div>
+                    <div class="mt-1"><strong>File:</strong> <span id="repModalFile"></span></div>
+                </div>
+                <div class="fw-bold small text-muted text-uppercase mb-1">Diagnostic Findings</div>
+                <p class="mb-0 p-3 border rounded-3 bg-white" id="repModalDesc"></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- AI Transcript Modal -->
+<div class="modal fade" id="transcriptModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold" id="trModalTitle">AI Conversation Log</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="trModalBody"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Add FAQ Modal -->
+<div class="modal fade" id="addFaqModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Add AI Knowledge FAQ</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_faq">
+                <input type="hidden" name="redirect_tab" value="ai-assistant">
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Question</label>
+                        <input type="text" name="question" class="form-control" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">AI Response Answer</label>
+                        <textarea name="answer" rows="3" class="form-control" required></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Category</label>
+                        <input type="text" name="category" class="form-control" value="General">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Keywords</label>
+                        <input type="text" name="keywords" class="form-control" placeholder="opd, timing, doctors">
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal">Save FAQ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Send Notification Modal -->
+<div class="modal fade" id="sendNotificationModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Send System Notification</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="send_notification">
+                <input type="hidden" name="redirect_tab" value="notifications">
+                <div class="modal-body row g-3">
+                    <div class="col-md-7">
+                        <label class="form-label small fw-bold">Recipient</label>
+                        <select name="user_id" class="form-select">
+                            <option value="all">All Active Users (Broadcast)</option>
+                            {% for u in all_users %}
+                            <option value="{{ u.user_id }}">{{ u.full_name }} ({{ u.role.role_name }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold">Channel</label>
+                        <select name="channel" class="form-select">
+                            <option value="InApp">InApp</option>
+                            <option value="Email">Email</option>
+                            <option value="SMS">SMS</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Title</label>
+                        <input type="text" name="title" class="form-control" placeholder="OPD Schedule Update" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Message</label>
+                        <textarea name="message" rows="3" class="form-control" required></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal">Send Now</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+<script>
+    const CHARTS_DATA = {{ charts_json|safe }};
+    const PATIENT_DETAILS = {{ patient_details_json|safe }};
+    const SESSION_TRANSCRIPTS = {{ session_transcripts_json|safe }};
+    const APPOINTMENT_DETAILS = {{ appointment_details_json|safe }};
+    const INITIAL_TAB = "{{ active_tab|default:'overview'|escapejs }}";
+
+    const SECTION_META = {
+        "overview": ["Dashboard Overview", "Complete hospital summary, live schedule & AI insights"],
+        "appointments": ["Appointments Monitor (View-Only)", "View total, today's, pending, confirmed & cancelled appointments, doctor schedules & statistics"],
+        "patients": ["Patients Directory", "Patient profiles, demographics & complete clinical history"],
+        "doctors": ["Doctors Management", "Add, edit and manage hospital specialists & fees"],
+        "receptionists": ["Receptionists Management", "Manage front-desk staff accounts & shifts"],
+        "departments": ["Departments Management", "Clinical hospital wings, contacts & assigned specialists"],
+        "prescriptions": ["Clinical Prescriptions", "Review digital prescriptions, diagnosis & treatment plans"],
+        "reports": ["Medical Reports", "Diagnostic lab reports, imaging & patient records"],
+        "ai-assistant": ["MediVoice AI Assistant", "Voice & text sessions, intent recognition & FAQ knowledge base"],
+        "notifications": ["System Notifications", "Real-time hospital alerts, broadcasts & delivery status"],
+        "analytics": ["Reports & Analytics", "Interactive hospital performance charts & trends"],
+        "settings": ["Hospital & Profile Settings", "Configure hospital hours, contact info & security logs"]
+    };
+
+    const chartInstances = [];
+
+    function toggleSidebar(show) {
+        document.getElementById("adminSidebar").classList.toggle("show", show);
+        document.getElementById("sidebarBackdrop").classList.toggle("show", show);
+    }
+
+    function switchSection(sectionId) {
+        if (!SECTION_META[sectionId]) sectionId = "overview";
+        document.querySelectorAll(".section-pane").forEach(el => el.classList.remove("active"));
+        const target = document.getElementById("section-" + sectionId);
+        if (target) target.classList.add("active");
+
+        document.querySelectorAll(".sidebar-link").forEach(btn => {
+            btn.classList.toggle("active", btn.dataset.section === sectionId);
+        });
+
+        const [title, sub] = SECTION_META[sectionId];
+        document.getElementById("topbarTitle").textContent = title;
+        document.getElementById("topbarSubtitle").textContent = sub;
+
+        // Update URL query param smoothly without reload
+        const url = new URL(window.location);
+        url.searchParams.set("tab", sectionId);
+        window.history.replaceState({}, "", url);
+
+        toggleSidebar(false);
+
+        // Resize Chart.js canvases cleanly after becoming visible
+        setTimeout(() => {
+            chartInstances.forEach(c => c.resize());
+        }, 60);
+    }
+
+    // Global Quick Search for active table
+    document.getElementById("globalQuickSearch").addEventListener("input", function () {
+        const q = this.value.toLowerCase().trim();
+        const activeSec = document.querySelector(".section-pane.active");
+        if (!activeSec) return;
+        activeSec.querySelectorAll("tbody tr").forEach(row => {
+            const text = row.innerText.toLowerCase();
+            row.style.display = text.includes(q) ? "" : "none";
+        });
+    });
+
+    // Appointments sub-tabs (List / Doctor-wise Schedule / Appointment Statistics)
+    function switchApptSubtab(subtab, btnEl) {
+        document.querySelectorAll(".appt-subtab-pane").forEach(p => p.classList.add("d-none"));
+        document.getElementById("appt-subtab-" + subtab).classList.remove("d-none");
+        document.querySelectorAll(".appt-subtab-btn").forEach(b => {
+            b.classList.remove("btn-teal", "active");
+            b.classList.add("btn-outline-secondary");
+        });
+        btnEl.classList.remove("btn-outline-secondary");
+        btnEl.classList.add("btn-teal", "active");
+        setTimeout(() => chartInstances.forEach(c => c.resize()), 60);
+    }
+
+    function quickFilterAppts(status) {
+        const listBtn = document.querySelector(".appt-subtab-btn");
+        if (listBtn) switchApptSubtab("list", listBtn);
+        const pill = document.querySelector(`#apptStatusFilters .filter-pill-btn[data-filter="${status}"]`);
+        if (pill) filterAppointments(status, pill);
+    }
+
+    // Appointments filter
+    function filterAppointments(status, btnEl) {
+        document.querySelectorAll("#apptStatusFilters .filter-pill-btn").forEach(b => b.classList.remove("active"));
+        btnEl.classList.add("active");
+        document.querySelectorAll("#appointmentsTable tbody tr").forEach(row => {
+            const st = row.dataset.status || "";
+            const isToday = row.dataset.today === "true";
+            if (status === "All") {
+                row.style.display = "";
+            } else if (status === "Today") {
+                row.style.display = isToday ? "" : "none";
+            } else if (status === "Cancelled") {
+                row.style.display = (st === "Cancelled" || st === "Rejected") ? "" : "none";
+            } else {
+                row.style.display = (st === status) ? "" : "none";
+            }
+        });
+    }
+
+    function openAppointmentModal(apptId) {
+        const a = APPOINTMENT_DETAILS[apptId];
+        if (!a) return;
+        document.getElementById("apptModalTitle").textContent = `${a.code} — Appointment Details`;
+        const histHtml = a.history.length
+            ? a.history.map(h => `<div class="p-2 border rounded-3 mb-2 bg-light small"><div class="d-flex justify-content-between"><strong>${h.old} &rarr; ${h.new}</strong><span class="text-muted">${h.at}</span></div><div class="text-muted">${h.reason}</div></div>`).join("")
+            : `<p class="text-muted small">No status history recorded.</p>`;
+        document.getElementById("apptModalBody").innerHTML = `
+            <div class="p-3 bg-light rounded-3 mb-3 small">
+                <div class="row g-2">
+                    <div class="col-6"><strong>Patient:</strong> ${a.patient} (${a.patient_code})</div>
+                    <div class="col-6"><strong>Phone:</strong> ${a.patient_phone}</div>
+                    <div class="col-6"><strong>Doctor:</strong> ${a.doctor}</div>
+                    <div class="col-6"><strong>Department:</strong> ${a.department}</div>
+                    <div class="col-6"><strong>Date &amp; Time:</strong> ${a.date} • ${a.time}</div>
+                    <div class="col-6"><strong>Type / Source:</strong> ${a.type} / ${a.source}</div>
+                    <div class="col-12"><strong>Current Status:</strong> <span class="badge bg-primary">${a.status}</span></div>
+                    <div class="col-12"><strong>Reason:</strong> ${a.reason}</div>
+                </div>
+            </div>
+            <h6 class="fw-bold mb-2">Status Timeline</h6>
+            ${histHtml}
+        `;
+        new bootstrap.Modal(document.getElementById("appointmentDetailsModal")).show();
+    }
+
+    // Modal Populators
+    function openPatientModal(patId) {
+        const p = PATIENT_DETAILS[patId];
+        if (!p) return;
+        document.getElementById("patModalTitle").textContent = `${p.name} (${p.code})`;
+        const apptsHtml = p.appointments.length
+            ? p.appointments.map(a => `<tr><td><strong>${a.code}</strong></td><td>${a.doctor} (${a.department})</td><td>${a.date} ${a.time}</td><td><span class="badge bg-info bg-opacity-10 text-info">${a.status}</span></td></tr>`).join("")
+            : `<tr><td colspan="4" class="text-muted text-center">No appointments yet.</td></tr>`;
+        const visitsHtml = p.visits.length
+            ? p.visits.map(v => `<div class="p-3 border rounded-3 mb-2 bg-light"><div class="d-flex justify-content-between small fw-bold"><span>${v.doctor}</span><span class="text-muted">${v.date}</span></div><div class="small mt-1"><strong>Diagnosis:</strong> ${v.diagnosis}</div><div class="small text-muted mt-1">${v.treatment}</div></div>`).join("")
+            : `<p class="text-muted small">No completed clinical visits recorded.</p>`;
+
+        document.getElementById("patModalBody").innerHTML = `
+            <div class="row g-2 p-3 bg-light rounded-3 mb-3 small">
+                <div class="col-sm-6"><strong>Email:</strong> ${p.email}</div>
+                <div class="col-sm-6"><strong>Phone:</strong> ${p.phone}</div>
+                <div class="col-sm-4"><strong>Blood Group:</strong> <span class="badge bg-danger">${p.blood_group}</span></div>
+                <div class="col-sm-4"><strong>Gender:</strong> ${p.gender}</div>
+                <div class="col-sm-4"><strong>DOB:</strong> ${p.dob}</div>
+                <div class="col-12"><strong>Address:</strong> ${p.address}</div>
+                <div class="col-12"><strong>Emergency Contact:</strong> ${p.emergency_name} (${p.emergency_phone})</div>
+            </div>
+            <h6 class="fw-bold mb-2">Appointment History</h6>
+            <div class="table-responsive mb-3">
+                <table class="table table-sm table-bordered">
+                    <thead><tr><th>Code</th><th>Doctor</th><th>Date</th><th>Status</th></tr></thead>
+                    <tbody>${apptsHtml}</tbody>
+                </table>
+            </div>
+            <h6 class="fw-bold mb-2">Clinical Visits &amp; Prescriptions</h6>
+            ${visitsHtml}
+        `;
+        new bootstrap.Modal(document.getElementById("patientHistoryModal")).show();
+    }
+
+    function openEditDoctorModal(id, name, phone, deptId, qual, spec, exp, fee, status, bio) {
+        document.getElementById("editDocId").value = id;
+        document.getElementById("editDocName").value = name;
+        document.getElementById("editDocPhone").value = phone;
+        document.getElementById("editDocDept").value = deptId;
+        document.getElementById("editDocQual").value = qual;
+        document.getElementById("editDocSpec").value = spec;
+        document.getElementById("editDocExp").value = exp;
+        document.getElementById("editDocFee").value = fee;
+        document.getElementById("editDocStatus").value = status;
+        document.getElementById("editDocBio").value = bio;
+        new bootstrap.Modal(document.getElementById("editDoctorModal")).show();
+    }
+
+    function openEditReceptionistModal(id, name, phone, desig, joinDate, status) {
+        document.getElementById("editRecId").value = id;
+        document.getElementById("editRecName").value = name;
+        document.getElementById("editRecPhone").value = phone;
+        document.getElementById("editRecDesig").value = desig;
+        document.getElementById("editRecJoin").value = joinDate || "";
+        document.getElementById("editRecStatus").value = status;
+        new bootstrap.Modal(document.getElementById("editReceptionistModal")).show();
+    }
+
+    function openEditDepartmentModal(id, name, loc, phone, desc, status) {
+        document.getElementById("editDeptId").value = id;
+        document.getElementById("editDeptName").value = name;
+        document.getElementById("editDeptLoc").value = loc;
+        document.getElementById("editDeptPhone").value = phone;
+        document.getElementById("editDeptDesc").value = desc;
+        document.getElementById("editDeptStatus").value = status;
+        new bootstrap.Modal(document.getElementById("editDepartmentModal")).show();
+    }
+
+    function openRxModal(code, pat, patCode, doc, dept, dt, complaint, obs, diag, treat) {
+        document.getElementById("rxCodeBadge").textContent = code;
+        document.getElementById("rxDoctorLine").textContent = `${doc} • ${dept}`;
+        document.getElementById("rxDateLine").textContent = `Date: ${dt}`;
+        document.getElementById("rxPatientLine").textContent = `${pat} (${patCode})`;
+        document.getElementById("rxObsLine").textContent = obs || "Normal";
+        document.getElementById("rxComplaint").textContent = complaint || "-";
+        document.getElementById("rxDiagnosis").textContent = diag || "-";
+        document.getElementById("rxTreatment").textContent = treat || "-";
+        new bootstrap.Modal(document.getElementById("rxModal")).show();
+    }
+
+    function openReportModal(title, pat, cat, dt, file, desc) {
+        document.getElementById("repModalTitle").textContent = title;
+        document.getElementById("repModalPatient").textContent = pat;
+        document.getElementById("repModalCategory").textContent = cat;
+        document.getElementById("repModalDate").textContent = dt;
+        document.getElementById("repModalFile").textContent = file;
+        document.getElementById("repModalDesc").textContent = desc;
+        new bootstrap.Modal(document.getElementById("reportModal")).show();
+    }
+
+    function openTranscriptModal(sessId) {
+        const s = SESSION_TRANSCRIPTS[sessId];
+        if (!s) return;
+        document.getElementById("trModalTitle").textContent = `${s.code} — ${s.user} (${s.channel})`;
+        const msgsHtml = s.messages.map(m => {
+            const isUser = m.sender === "User";
+            return `
+                <div class="d-flex flex-column ${isUser ? 'align-items-end' : 'align-items-start'} mb-3">
+                    <div class="p-3 rounded-4 small ${isUser ? 'bg-primary text-white' : 'bg-light border text-dark'}" style="max-width:85%;">
+                        ${m.text}
+                    </div>
+                    <small class="text-muted mt-1" style="font-size:0.7rem;">
+                        ${m.sender} • Intent: ${m.intent} (${m.confidence})
+                    </small>
+                </div>
+            `;
+        }).join("");
+        document.getElementById("trModalBody").innerHTML = msgsHtml || `<p class="text-muted">No messages logged.</p>`;
+        new bootstrap.Modal(document.getElementById("transcriptModal")).show();
+    }
+
+    // Initialize Charts
+    function initCharts() {
+        const palette = ["#087f8c", "#12a89d", "#3b82f6", "#6366f1", "#f59e0b", "#ef4444"];
+        Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+        Chart.defaults.color = "#64748b";
+
+        // 1. Overview Weekly Chart
+        chartInstances.push(new Chart(document.getElementById("overviewWeeklyChart"), {
+            type: "line",
+            data: {
+                labels: CHARTS_DATA.weekly.labels,
+                datasets: [
+                    {
+                        label: "Total Appointments",
+                        data: CHARTS_DATA.weekly.total,
+                        borderColor: "#087f8c",
+                        backgroundColor: "rgba(8, 127, 140, 0.14)",
+                        fill: true,
+                        tension: 0.35,
+                        borderWidth: 2.5
+                    },
+                    {
+                        label: "Voice AI Bookings",
+                        data: CHARTS_DATA.weekly.voice,
+                        borderColor: "#12a89d",
+                        backgroundColor: "rgba(18, 168, 157, 0.08)",
+                        fill: true,
+                        tension: 0.35,
+                        borderDash: [5, 5],
+                        borderWidth: 2
+                    }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "top" } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+        }));
+
+        // 2. Overview Department Doughnut
+        chartInstances.push(new Chart(document.getElementById("overviewDeptChart"), {
+            type: "doughnut",
+            data: {
+                labels: CHARTS_DATA.departments.labels,
+                datasets: [{ data: CHARTS_DATA.departments.appointments, backgroundColor: palette, borderWidth: 2 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: "66%", plugins: { legend: { position: "bottom" } } }
+        }));
+
+        // 3. AI Channel Split
+        chartInstances.push(new Chart(document.getElementById("aiChannelChart"), {
+            type: "doughnut",
+            data: {
+                labels: CHARTS_DATA.sources.labels,
+                datasets: [{ data: CHARTS_DATA.sources.counts, backgroundColor: ["#087f8c", "#3b82f6", "#64748b"] }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom" } } }
+        }));
+
+        // 4. AI Intents Bar
+        chartInstances.push(new Chart(document.getElementById("aiIntentChart"), {
+            type: "bar",
+            data: {
+                labels: CHARTS_DATA.intents.labels,
+                datasets: [{ label: "Interactions", data: CHARTS_DATA.intents.counts, backgroundColor: "#12a89d", borderRadius: 8 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+        }));
+
+        // 5. Analytics Monthly Growth
+        chartInstances.push(new Chart(document.getElementById("analyticsMonthlyChart"), {
+            type: "line",
+            data: {
+                labels: CHARTS_DATA.monthly.labels,
+                datasets: [
+                    { label: "Total Appointments", data: CHARTS_DATA.monthly.appointments, borderColor: "#087f8c", backgroundColor: "rgba(8,127,140,0.1)", fill: true, tension: 0.35 },
+                    { label: "Completed Visits", data: CHARTS_DATA.monthly.completed, borderColor: "#10b981", tension: 0.35 },
+                    { label: "AI Assistant Queries", data: CHARTS_DATA.monthly.ai_queries, borderColor: "#6366f1", tension: 0.35 }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "top" } } }
+        }));
+
+        // 6. Analytics Status Polar/Pie
+        chartInstances.push(new Chart(document.getElementById("analyticsStatusChart"), {
+            type: "polarArea",
+            data: {
+                labels: CHARTS_DATA.status.labels,
+                datasets: [{ data: CHARTS_DATA.status.counts, backgroundColor: ["rgba(16,185,129,0.75)", "rgba(245,158,11,0.75)", "rgba(8,127,140,0.75)", "rgba(99,102,241,0.75)", "rgba(239,68,68,0.75)"] }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+        }));
+
+        // 7. Analytics Doctor Workload
+        chartInstances.push(new Chart(document.getElementById("analyticsDoctorChart"), {
+            type: "bar",
+            data: {
+                labels: CHARTS_DATA.doctors.labels,
+                datasets: [{ label: "Appointments", data: CHARTS_DATA.doctors.counts, backgroundColor: "#087f8c", borderRadius: 6 }]
+            },
+            options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+        }));
+
+        // 8. Analytics Dept Bar
+        chartInstances.push(new Chart(document.getElementById("analyticsDeptBarChart"), {
+            type: "bar",
+            data: {
+                labels: CHARTS_DATA.departments.labels,
+                datasets: [
+                    { label: "Appointments", data: CHARTS_DATA.departments.appointments, backgroundColor: "#12a89d", borderRadius: 6 },
+                    { label: "Doctors", data: CHARTS_DATA.departments.doctors, backgroundColor: "#102a43", borderRadius: 6 }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+        }));
+
+        // 9. Appointments Tab Statistics: Status Doughnut
+        chartInstances.push(new Chart(document.getElementById("apptStatsStatusChart"), {
+            type: "doughnut",
+            data: {
+                labels: CHARTS_DATA.status.labels,
+                datasets: [{ data: CHARTS_DATA.status.counts, backgroundColor: ["#10b981", "#f59e0b", "#087f8c", "#6366f1", "#ef4444"] }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: "60%", plugins: { legend: { position: "bottom" } } }
+        }));
+
+        // 10. Appointments Tab Statistics: Source Bar
+        chartInstances.push(new Chart(document.getElementById("apptStatsSourceChart"), {
+            type: "bar",
+            data: {
+                labels: CHARTS_DATA.sources.labels,
+                datasets: [{ label: "Appointments", data: CHARTS_DATA.sources.counts, backgroundColor: ["#087f8c", "#3b82f6", "#64748b"], borderRadius: 8 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+        }));
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        initCharts();
+        switchSection(INITIAL_TAB);
+    });
+</script>
+</body>
+</html>

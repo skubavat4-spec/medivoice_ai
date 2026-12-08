@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Receptionist Desk — MediVoice AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        :root {
+            --rec-primary: #0d9488;
+            --rec-primary-dark: #0f766e;
+            --rec-sky: #0284c7;
+            --rec-slate: #0f172a;
+            --rec-bg: #f4f7fa;
+            --rec-border: #e2e8f0;
+            --sidebar-w: 275px;
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+            background: var(--rec-bg);
+            color: #1e293b;
+            overflow-x: hidden;
+        }
+
+        /* Sidebar */
+        .rec-sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: var(--sidebar-w);
+            background: linear-gradient(180deg, #0f172a 0%, #134e4a 100%);
+            color: #fff;
+            z-index: 1040;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.28s ease;
+            box-shadow: 4px 0 24px rgba(15, 23, 42, 0.16);
+        }
+
+        .rec-brand {
+            padding: 1.25rem 1.35rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .rec-brand-logo {
+            color: #fff;
+            text-decoration: none;
+            font-weight: 800;
+            font-size: 1.15rem;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .rec-logo-badge {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #14b8a6, #0284c7);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(20, 184, 166, 0.35);
+        }
+
+        .rec-nav-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.9rem 0.8rem;
+        }
+
+        .rec-group-title {
+            font-size: 0.67rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: rgba(255, 255, 255, 0.48);
+            padding: 0.8rem 0.85rem 0.35rem;
+        }
+
+        .rec-nav-btn {
+            width: 100%;
+            border: none;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.8);
+            padding: 0.68rem 0.9rem;
+            margin-bottom: 0.25rem;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.89rem;
+            font-weight: 600;
+            text-align: left;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .rec-nav-btn .nav-left {
+            display: flex;
+            align-items: center;
+            gap: 0.72rem;
+        }
+
+        .rec-nav-btn i {
+            font-size: 1.05rem;
+            color: #5eead4;
+            width: 20px;
+            text-align: center;
+        }
+
+        .rec-nav-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            transform: translateX(2px);
+        }
+
+        .rec-nav-btn.active {
+            background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+            color: #fff;
+            box-shadow: 0 6px 16px rgba(13, 148, 136, 0.35);
+        }
+
+        .rec-nav-btn.active i { color: #fff; }
+
+        .rec-sidebar-footer {
+            padding: 1rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(0, 0, 0, 0.16);
+        }
+
+        /* Main Area */
+        .rec-main {
+            margin-left: var(--sidebar-w);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .rec-topbar {
+            position: sticky;
+            top: 0;
+            z-index: 1020;
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--rec-border);
+            padding: 0.85rem 1.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+
+        .rec-content {
+            padding: 1.65rem 1.75rem 3rem;
+            flex: 1;
+        }
+
+        .desk-card {
+            background: #ffffff;
+            border: 1px solid var(--rec-border);
+            border-radius: 16px;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .desk-kpi { cursor: pointer; }
+        .desk-kpi:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 24px rgba(13, 148, 136, 0.12);
+            border-color: rgba(13, 148, 136, 0.35);
+        }
+
+        .kpi-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+        }
+
+        .btn-desk {
+            background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+            color: #fff;
+            border: none;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(13, 148, 136, 0.25);
+        }
+        .btn-desk:hover {
+            background: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%);
+            color: #fff;
+        }
+
+        .desk-banner {
+            background: linear-gradient(135deg, #0f172a 0%, #0f766e 55%, #0284c7 100%);
+            border-radius: 18px;
+            color: #fff;
+            padding: 1.5rem 1.75rem;
+            position: relative;
+            overflow: hidden;
+        }
+        .desk-banner::after {
+            content: "";
+            position: absolute;
+            right: -35px;
+            top: -45px;
+            width: 190px;
+            height: 190px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.08);
+            pointer-events: none;
+        }
+
+        .section-pane { display: none; animation: fadeIn 0.2s ease; }
+        .section-pane.active { display: block; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .status-pill {
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 0.3rem 0.7rem;
+            border-radius: 50px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+        }
+        .st-confirmed, .st-completed { background: #dcfce7; color: #166534; }
+        .st-pending, .st-reschedule { background: #fef3c7; color: #92400e; }
+        .st-cancelled, .st-rejected { background: #fee2e2; color: #991b1b; }
+
+        .table thead th {
+            font-size: 0.74rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748b;
+            background: #f8fafc;
+            border-bottom: 1px solid var(--rec-border);
+            padding: 0.85rem 1rem;
+        }
+        .table tbody td {
+            padding: 0.85rem 1rem;
+            vertical-align: middle;
+            font-size: 0.88rem;
+            border-color: #f1f5f9;
+        }
+
+        .timeline-slot {
+            border-left: 4px solid #0d9488;
+            transition: transform 0.15s ease;
+        }
+        .timeline-slot.is-pending { border-left-color: #f59e0b; }
+        .timeline-slot.is-cancelled { border-left-color: #ef4444; opacity: 0.85; }
+        .timeline-slot:hover { transform: translateX(3px); }
+
+        .filter-pill {
+            border: 1px solid var(--rec-border);
+            background: #fff;
+            color: #475569;
+            font-size: 0.82rem;
+            font-weight: 600;
+            padding: 0.42rem 0.9rem;
+            border-radius: 50px;
+            cursor: pointer;
+        }
+        .filter-pill.active, .filter-pill:hover {
+            background: var(--rec-primary);
+            color: #fff;
+            border-color: var(--rec-primary);
+        }
+
+        .chart-box { position: relative; height: 245px; width: 100%; }
+
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.5);
+            z-index: 1035;
+        }
+
+        @media (max-width: 991.98px) {
+            .rec-sidebar { transform: translateX(-100%); }
+            .rec-sidebar.show { transform: translateX(0); }
+            .sidebar-backdrop.show { display: block; }
+            .rec-main { margin-left: 0; }
+            .rec-content { padding: 1rem; }
+            .rec-topbar { padding: 0.75rem 1rem; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleSidebar(false)"></div>
+
+<!-- SIDEBAR -->
+<aside class="rec-sidebar" id="recSidebar">
+    <div class="rec-brand">
+        <a href="{% url 'receptionist_dashboard' %}" class="rec-brand-logo">
+            <span class="rec-logo-badge"><i class="bi bi-headset"></i></span>
+            <span>MediVoice Desk</span>
+        </a>
+        <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25" style="font-size:0.65rem;">RECEPTION</span>
+    </div>
+
+    <div class="rec-nav-scroll">
+        <div class="rec-group-title">Front Desk Workspace</div>
+        <button class="rec-nav-btn" data-section="overview" onclick="switchSection('overview')">
+            <span class="nav-left"><i class="bi bi-speedometer2"></i> Desk Overview</span>
+        </button>
+        <button class="rec-nav-btn" data-section="requests" onclick="switchSection('requests')">
+            <span class="nav-left"><i class="bi bi-inbox-fill"></i> New Requests</span>
+            {% if kpis.new_requests > 0 %}
+            <span class="badge rounded-pill bg-warning text-dark" style="font-size:0.7rem;">{{ kpis.new_requests }}</span>
+            {% endif %}
+        </button>
+        <button class="rec-nav-btn" data-section="schedule" onclick="switchSection('schedule')">
+            <span class="nav-left"><i class="bi bi-calendar2-day-fill"></i> Daily Schedule</span>
+            <span class="badge rounded-pill bg-info text-dark" style="font-size:0.7rem;">{{ kpis.today_total }}</span>
+        </button>
+
+        <div class="rec-group-title">Appointment Controls</div>
+        <button class="rec-nav-btn" data-section="appointments" onclick="switchSection('appointments')">
+            <span class="nav-left"><i class="bi bi-calendar2-check-fill"></i> Manage Appointments</span>
+        </button>
+
+        <div class="rec-group-title">Patients &amp; Doctors</div>
+        <button class="rec-nav-btn" data-section="history" onclick="switchSection('history')">
+            <span class="nav-left"><i class="bi bi-clock-history"></i> Patient History</span>
+            <span class="badge rounded-pill bg-light bg-opacity-10 text-white" style="font-size:0.7rem;">{{ kpis.total_patients }}</span>
+        </button>
+        <button class="rec-nav-btn" data-section="doctors" onclick="switchSection('doctors')">
+            <span class="nav-left"><i class="bi bi-heart-pulse-fill"></i> Doctor Availability</span>
+        </button>
+    </div>
+
+    <div class="rec-sidebar-footer d-grid gap-2">
+        <button class="btn btn-info btn-sm fw-bold rounded-3 text-dark" data-bs-toggle="modal" data-bs-target="#walkinModal">
+            <i class="bi bi-plus-circle-fill me-1"></i> Walk-In Booking
+        </button>
+        <a href="{% url 'logout' %}" class="btn btn-danger btn-sm rounded-3 fw-bold">
+            <i class="bi bi-box-arrow-right me-1"></i> Log Out
+        </a>
+    </div>
+</aside>
+
+<!-- MAIN WORKSPACE -->
+<div class="rec-main">
+    <!-- Top Header -->
+    <header class="rec-topbar">
+        <div class="d-flex align-items-center gap-3">
+            <button class="btn btn-light border d-lg-none" onclick="toggleSidebar(true)">
+                <i class="bi bi-list fs-5"></i>
+            </button>
+            <div>
+                <h5 class="mb-0 fw-bold text-dark" id="topbarTitle">Front Desk Overview</h5>
+                <small class="text-muted d-none d-sm-inline" id="topbarSubtitle">Incoming requests, today's schedule &amp; quick approvals</small>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 gap-md-3">
+            <div class="input-group input-group-sm d-none d-md-flex" style="width:235px;">
+                <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" id="deskQuickSearch" class="form-control bg-light border-start-0" placeholder="Search patient, code, doctor...">
+            </div>
+
+            <button class="btn btn-desk btn-sm rounded-3 px-3 d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#walkinModal">
+                <i class="bi bi-plus-lg"></i> <span class="d-none d-sm-inline">Book Appointment</span>
+            </button>
+
+            <div class="d-flex align-items-center gap-2 ps-2 border-start">
+                <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold text-white" style="width:36px;height:36px;background:#0d9488;">
+                    {{ recep_user.full_name|slice:":1"|default:"R" }}
+                </div>
+                <div class="d-none d-xl-block lh-sm">
+                    <div class="fw-bold" style="font-size:0.84rem;">{{ recep_user.full_name|default:"Receptionist" }}</div>
+                    <small class="text-muted" style="font-size:0.72rem;">{{ recep_profile.employee_code|default:"REC-201" }} • Active Shift</small>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="rec-content">
+        {% if messages %}
+            {% for msg in messages %}
+            <div class="alert alert-{% if msg.tags == 'error' %}danger{% else %}{{ msg.tags|default:'success' }}{% endif %} alert-dismissible fade show rounded-4 shadow-sm border-0 mb-3" role="alert">
+                <i class="bi bi-info-circle-fill me-2"></i>{{ msg }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- ========================================================= -->
+        <!-- 1. DESK OVERVIEW -->
+        <!-- ========================================================= -->
+        <section id="section-overview" class="section-pane">
+            <div class="desk-banner mb-4">
+                <div class="row align-items-center">
+                    <div class="col-lg-8">
+                        <span class="badge bg-white bg-opacity-25 text-white px-3 py-1 rounded-pill mb-2">
+                            <i class="bi bi-broadcast me-1"></i> Front Desk Command Center • {{ today_date|date:"l, d M Y" }}
+                        </span>
+                        <h3 class="fw-bold mb-1">Good Day, {{ recep_user.full_name|default:"Receptionist" }}!</h3>
+                        <p class="mb-0 opacity-75 small">
+                            You have <strong>{{ kpis.new_requests }}</strong> incoming appointment requests waiting for confirmation/rescheduling and <strong>{{ kpis.today_total }}</strong> appointments scheduled for today.
+                        </p>
+                    </div>
+                    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+                        <button class="btn btn-light text-dark fw-bold rounded-3 me-2" onclick="switchSection('requests')">
+                            <i class="bi bi-inbox-fill text-warning me-1"></i> Review Requests ({{ kpis.new_requests }})
+                        </button>
+                        <button class="btn btn-outline-light fw-semibold rounded-3" onclick="switchSection('schedule')">
+                            Daily Schedule
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4 KPI Cards -->
+            <div class="row g-3 mb-4">
+                <div class="col-sm-6 col-xl-3">
+                    <div class="desk-card desk-kpi p-3 h-100" onclick="switchSection('requests')">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="text-muted small fw-semibold">New Appointment Requests</div>
+                                <h2 class="fw-bold mb-0 my-1 text-warning">{{ kpis.new_requests }}</h2>
+                                <small class="text-muted">{{ kpis.pending }} Pending • {{ kpis.reschedule_requests }} Reschedule</small>
+                            </div>
+                            <div class="kpi-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-inbox-fill"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="desk-card desk-kpi p-3 h-100" onclick="switchSection('schedule')">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="text-muted small fw-semibold">Today's Schedule</div>
+                                <h2 class="fw-bold mb-0 my-1" style="color:#0d9488;">{{ kpis.today_total }}</h2>
+                                <small class="text-success fw-semibold">{{ kpis.today_confirmed }} Confirmed Today</small>
+                            </div>
+                            <div class="kpi-icon bg-success bg-opacity-10 text-success"><i class="bi bi-calendar2-day-fill"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="desk-card desk-kpi p-3 h-100" onclick="switchSection('appointments')">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="text-muted small fw-semibold">Confirmed &amp; Completed</div>
+                                <h2 class="fw-bold mb-0 my-1 text-primary">{{ kpis.confirmed_total|add:kpis.completed_total }}</h2>
+                                <small class="text-muted">{{ kpis.cancelled_total }} Cancelled</small>
+                            </div>
+                            <div class="kpi-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-check2-circle"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="desk-card desk-kpi p-3 h-100" onclick="switchSection('history')">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="text-muted small fw-semibold">Patient History Records</div>
+                                <h2 class="fw-bold mb-0 my-1 text-info">{{ kpis.total_patients }}</h2>
+                                <small class="text-muted">{{ kpis.active_doctors }} Active Specialists</small>
+                            </div>
+                            <div class="kpi-icon bg-info bg-opacity-10 text-info"><i class="bi bi-people-fill"></i></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Queue + Charts -->
+            <div class="row g-4">
+                <div class="col-lg-7">
+                    <div class="desk-card overflow-hidden h-100">
+                        <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="fw-bold mb-0">Urgent New Requests Queue</h6>
+                                <small class="text-muted">Confirm, assign doctor, reschedule or cancel right away</small>
+                            </div>
+                            <button class="btn btn-sm btn-link text-decoration-none fw-bold" style="color:#0d9488;" onclick="switchSection('requests')">Open Full Inbox &rarr;</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Patient &amp; Code</th>
+                                        <th>Doctor / Dept</th>
+                                        <th>Requested Slot</th>
+                                        <th>Quick Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for req in new_requests|slice:":5" %}
+                                    <tr>
+                                        <td>
+                                            <div class="fw-bold">{{ req.patient.user.full_name }}</div>
+                                            <small class="text-muted">{{ req.appointment_code }} • <span class="badge bg-info bg-opacity-10 text-info">{{ req.request_source }}</span></small>
+                                        </td>
+                                        <td>
+                                            <div>{{ req.doctor.user.full_name }}</div>
+                                            <small class="text-muted">{{ req.department.department_name }}</small>
+                                        </td>
+                                        <td>
+                                            <div>{{ req.requested_date|date:"d M Y" }}</div>
+                                            <small class="text-muted">{{ req.requested_time|time:"h:i A" }}</small>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex gap-1">
+                                                <form method="POST" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="action" value="confirm_appointment">
+                                                    <input type="hidden" name="appointment_id" value="{{ req.appointment_id }}">
+                                                    <input type="hidden" name="redirect_tab" value="overview">
+                                                    <button class="btn btn-sm btn-success rounded-3" title="Confirm"><i class="bi bi-check-lg"></i></button>
+                                                </form>
+                                                <button class="btn btn-sm btn-outline-primary rounded-3" title="Reschedule"
+                                                    onclick="openRescheduleModal('{{ req.appointment_id }}', '{{ req.appointment_code }}', '{{ req.patient.user.full_name|escapejs }}', '{{ req.appointment_date|date:'Y-m-d' }}', '{{ req.appointment_time|time:'H:i' }}', 'overview')">
+                                                    <i class="bi bi-calendar-event"></i>
+                                                </button>
+                                                <button class="btn btn-sm btn-outline-danger rounded-3" title="Cancel"
+                                                    onclick="openCancelModal('{{ req.appointment_id }}', '{{ req.appointment_code }}', '{{ req.patient.user.full_name|escapejs }}', 'overview')">
+                                                    <i class="bi bi-x-lg"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% empty %}
+                                    <tr><td colspan="4" class="text-center py-4 text-muted">All incoming requests are cleared!</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-5">
+                    <div class="desk-card p-4 h-100">
+                        <h6 class="fw-bold mb-1">Booking Request Sources</h6>
+                        <small class="text-muted d-block mb-3">Voice AI vs Text AI vs Front Desk Walk-in</small>
+                        <div class="chart-box"><canvas id="recepSourceChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 2. NEW APPOINTMENT REQUESTS -->
+        <!-- ========================================================= -->
+        <section id="section-requests" class="section-pane">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                <div>
+                    <h5 class="fw-bold mb-0">New Appointment Requests Inbox</h5>
+                    <small class="text-muted">Process pending Voice AI, Text AI &amp; reschedule requests</small>
+                </div>
+                <button class="btn btn-desk rounded-3" data-bs-toggle="modal" data-bs-target="#walkinModal">
+                    <i class="bi bi-plus-lg me-1"></i> Book Walk-In Appointment
+                </button>
+            </div>
+
+            <div class="row g-3">
+                {% for req in new_requests %}
+                <div class="col-lg-6">
+                    <div class="desk-card p-4 h-100 border-start border-4 {% if 'Reschedule' in req.status %}border-info{% else %}border-warning{% endif %}">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <span class="badge bg-dark me-1">{{ req.appointment_code }}</span>
+                                <span class="badge bg-info bg-opacity-10 text-info"><i class="bi {% if req.request_source == 'Voice' %}bi-mic-fill{% else %}bi-chat-dots-fill{% endif %} me-1"></i>{{ req.request_source }}</span>
+                                <span class="badge bg-light text-dark border">{{ req.appointment_type }}</span>
+                            </div>
+                            <span class="status-pill st-pending">{{ req.status }}</span>
+                        </div>
+
+                        <h5 class="fw-bold mb-1">{{ req.patient.user.full_name }} <small class="text-muted fw-normal fs-6">({{ req.patient.patient_code }})</small></h5>
+                        <div class="small text-muted mb-3">
+                            <i class="bi bi-telephone me-1"></i>{{ req.patient.user.phone }} &nbsp;|&nbsp;
+                            <i class="bi bi-heart-pulse me-1"></i><strong>{{ req.doctor.user.full_name }}</strong> ({{ req.department.department_name }})
+                        </div>
+
+                        <div class="p-3 bg-light rounded-3 mb-3 small">
+                            <div><strong>Requested Date &amp; Time:</strong> {{ req.requested_date|date:"d M Y" }} at {{ req.requested_time|time:"h:i A" }}</div>
+                            <div class="mt-1"><strong>Reason for Visit:</strong> {{ req.reason_for_visit|default:"General Consultation" }}</div>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <form method="POST" class="d-inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="confirm_appointment">
+                                <input type="hidden" name="appointment_id" value="{{ req.appointment_id }}">
+                                <input type="hidden" name="redirect_tab" value="requests">
+                                <button type="submit" class="btn btn-sm btn-success rounded-3 px-3">
+                                    <i class="bi bi-check-circle me-1"></i> Confirm
+                                </button>
+                            </form>
+
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-3"
+                                onclick="openRescheduleModal('{{ req.appointment_id }}', '{{ req.appointment_code }}', '{{ req.patient.user.full_name|escapejs }}', '{{ req.appointment_date|date:'Y-m-d' }}', '{{ req.appointment_time|time:'H:i' }}', 'requests')">
+                                <i class="bi bi-calendar-event me-1"></i> Reschedule
+                            </button>
+
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-3"
+                                onclick="openAssignDoctorModal('{{ req.appointment_id }}', '{{ req.appointment_code }}', '{{ req.patient.user.full_name|escapejs }}', '{{ req.doctor.doctor_id }}', 'requests')">
+                                <i class="bi bi-person-check me-1"></i> Assign Doctor
+                            </button>
+
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-3"
+                                onclick="openCancelModal('{{ req.appointment_id }}', '{{ req.appointment_code }}', '{{ req.patient.user.full_name|escapejs }}', 'requests')">
+                                <i class="bi bi-x-circle me-1"></i> Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-12">
+                    <div class="desk-card p-5 text-center">
+                        <i class="bi bi-check2-all fs-1 text-success"></i>
+                        <h5 class="fw-bold mt-2">No Pending Appointment Requests</h5>
+                        <p class="text-muted small mb-0">All incoming appointment requests have been processed.</p>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 3. DAILY APPOINTMENT SCHEDULE -->
+        <!-- ========================================================= -->
+        <section id="section-schedule" class="section-pane">
+            <div class="desk-card p-3 px-4 mb-4">
+                <div class="row align-items-center g-3">
+                    <div class="col-lg-5">
+                        <h5 class="fw-bold mb-0"><i class="bi bi-calendar2-day text-teal me-2" style="color:#0d9488;"></i>Daily Appointment Schedule</h5>
+                        <small class="text-muted">Showing slots for <strong>{{ schedule_date|date:"l, d M Y" }}</strong></small>
+                    </div>
+                    <div class="col-lg-7 d-flex flex-wrap justify-content-lg-end align-items-center gap-2">
+                        <a href="?tab=schedule&schedule_date={{ yesterday_date|date:'Y-m-d' }}" class="btn btn-sm btn-light border rounded-3">
+                            <i class="bi bi-chevron-left"></i> Prev Day
+                        </a>
+                        <a href="?tab=schedule&schedule_date={{ today_date|date:'Y-m-d' }}" class="btn btn-sm btn-outline-primary rounded-3">
+                            Today
+                        </a>
+                        <a href="?tab=schedule&schedule_date={{ tomorrow_date|date:'Y-m-d' }}" class="btn btn-sm btn-light border rounded-3">
+                            Next Day <i class="bi bi-chevron-right"></i>
+                        </a>
+                        <form method="GET" class="d-inline-flex align-items-center gap-2">
+                            <input type="hidden" name="tab" value="schedule">
+                            <input type="date" name="schedule_date" value="{{ schedule_date_str }}" class="form-control form-control-sm" onchange="this.form.submit()">
+                        </form>
+                        <select id="scheduleDoctorFilter" class="form-select form-select-sm" style="width:185px;" onchange="filterDailySchedule()">
+                            <option value="all">All Doctors</option>
+                            {% for d in doctors %}
+                            <option value="{{ d.doctor_id }}">{{ d.user.full_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-grid gap-3" id="dailyScheduleList">
+                {% for s in daily_schedule %}
+                <div class="desk-card p-3 px-4 timeline-slot {% if s.status == 'Pending' or 'Reschedule' in s.status %}is-pending{% elif s.status == 'Cancelled' or s.status == 'Rejected' %}is-cancelled{% endif %}" data-doctor-id="{{ s.doctor.doctor_id }}">
+                    <div class="row align-items-center g-3">
+                        <div class="col-md-2">
+                            <div class="fw-extrabold fs-5" style="color:#0d9488;">{{ s.appointment_time|time:"h:i A" }}</div>
+                            <span class="badge bg-light text-dark border">{{ s.appointment_type }}</span>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="fw-bold">{{ s.patient.user.full_name }}</div>
+                            <small class="text-muted">{{ s.patient.patient_code }} • {{ s.patient.user.phone }}</small>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="fw-semibold">{{ s.doctor.user.full_name }}</div>
+                            <small class="text-muted">{{ s.department.department_name }}</small>
+                        </div>
+                        <div class="col-md-2">
+                            <span class="status-pill {% if s.status == 'Confirmed' or s.status == 'Completed' %}st-confirmed{% elif s.status == 'Pending' or 'Reschedule' in s.status %}st-pending{% else %}st-cancelled{% endif %}">
+                                {{ s.status }}
+                            </span>
+                        </div>
+                        <div class="col-md-2 text-md-end">
+                            <div class="btn-group btn-group-sm">
+                                {% if s.status == 'Pending' or 'Reschedule' in s.status %}
+                                <form method="POST" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="confirm_appointment">
+                                    <input type="hidden" name="appointment_id" value="{{ s.appointment_id }}">
+                                    <input type="hidden" name="redirect_tab" value="schedule">
+                                    <input type="hidden" name="schedule_date" value="{{ schedule_date_str }}">
+                                    <button type="submit" class="btn btn-outline-success" title="Confirm"><i class="bi bi-check-lg"></i></button>
+                                </form>
+                                {% endif %}
+                                {% if s.status == 'Confirmed' %}
+                                <form method="POST" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="mark_completed">
+                                    <input type="hidden" name="appointment_id" value="{{ s.appointment_id }}">
+                                    <input type="hidden" name="redirect_tab" value="schedule">
+                                    <input type="hidden" name="schedule_date" value="{{ schedule_date_str }}">
+                                    <button type="submit" class="btn btn-outline-primary" title="Check Out / Completed"><i class="bi bi-check2-all"></i></button>
+                                </form>
+                                {% endif %}
+                                <button type="button" class="btn btn-outline-secondary" title="Assign Doctor"
+                                    onclick="openAssignDoctorModal('{{ s.appointment_id }}', '{{ s.appointment_code }}', '{{ s.patient.user.full_name|escapejs }}', '{{ s.doctor.doctor_id }}', 'schedule')">
+                                    <i class="bi bi-person-gear"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-info" title="Reschedule"
+                                    onclick="openRescheduleModal('{{ s.appointment_id }}', '{{ s.appointment_code }}', '{{ s.patient.user.full_name|escapejs }}', '{{ s.appointment_date|date:'Y-m-d' }}', '{{ s.appointment_time|time:'H:i' }}', 'schedule')">
+                                    <i class="bi bi-calendar-event"></i>
+                                </button>
+                                {% if s.status != 'Cancelled' and s.status != 'Completed' %}
+                                <button type="button" class="btn btn-outline-danger" title="Cancel"
+                                    onclick="openCancelModal('{{ s.appointment_id }}', '{{ s.appointment_code }}', '{{ s.patient.user.full_name|escapejs }}', 'schedule')">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="desk-card p-5 text-center">
+                    <i class="bi bi-calendar-x fs-1 text-muted"></i>
+                    <h6 class="fw-bold mt-2">No Appointments Scheduled on {{ schedule_date|date:"d M Y" }}</h6>
+                    <p class="text-muted small">Choose another date above or book a new walk-in slot.</p>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 4. ALL APPOINTMENTS (CONFIRM / CANCEL / RESCHEDULE / ASSIGN) -->
+        <!-- ========================================================= -->
+        <section id="section-appointments" class="section-pane">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                <div class="d-flex flex-wrap gap-2" id="allApptFilters">
+                    <button class="filter-pill active" onclick="filterAllAppts('All', this)">All ({{ kpis.total_appointments }})</button>
+                    <button class="filter-pill" onclick="filterAllAppts('Pending', this)">Pending ({{ kpis.pending }})</button>
+                    <button class="filter-pill" onclick="filterAllAppts('Confirmed', this)">Confirmed ({{ kpis.confirmed_total }})</button>
+                    <button class="filter-pill" onclick="filterAllAppts('Reschedule', this)">Reschedule ({{ kpis.reschedule_requests }})</button>
+                    <button class="filter-pill" onclick="filterAllAppts('Completed', this)">Completed ({{ kpis.completed_total }})</button>
+                    <button class="filter-pill" onclick="filterAllAppts('Cancelled', this)">Cancelled ({{ kpis.cancelled_total }})</button>
+                </div>
+                <button class="btn btn-desk rounded-3" data-bs-toggle="modal" data-bs-target="#walkinModal">
+                    <i class="bi bi-plus-lg me-1"></i> New Booking
+                </button>
+            </div>
+
+            <div class="desk-card overflow-hidden">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 searchable-table" id="allAppointmentsTable">
+                        <thead>
+                            <tr>
+                                <th>Code</th>
+                                <th>Patient</th>
+                                <th>Assigned Doctor</th>
+                                <th>Date &amp; Time</th>
+                                <th>Source</th>
+                                <th>Status</th>
+                                <th>Reception Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for a in appointments %}
+                            <tr data-status="{{ a.status }}">
+                                <td class="fw-bold">{{ a.appointment_code }}</td>
+                                <td>
+                                    <div class="fw-semibold">{{ a.patient.user.full_name }}</div>
+                                    <small class="text-muted">{{ a.patient.patient_code }} • {{ a.patient.user.phone }}</small>
+                                </td>
+                                <td>
+                                    <div class="fw-semibold">{{ a.doctor.user.full_name }}</div>
+                                    <small class="text-muted">{{ a.department.department_name }}</small>
+                                </td>
+                                <td>
+                                    <div>{{ a.appointment_date|date:"d M Y" }}</div>
+                                    <small class="text-muted">{{ a.appointment_time|time:"h:i A" }}</small>
+                                </td>
+                                <td><span class="badge bg-info bg-opacity-10 text-info">{{ a.request_source }}</span></td>
+                                <td>
+                                    <span class="status-pill {% if a.status == 'Confirmed' or a.status == 'Completed' %}st-confirmed{% elif a.status == 'Pending' or 'Reschedule' in a.status %}st-pending{% else %}st-cancelled{% endif %}">
+                                        {{ a.status }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        {% if a.status != 'Confirmed' and a.status != 'Completed' %}
+                                        <form method="POST" class="d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="confirm_appointment">
+                                            <input type="hidden" name="appointment_id" value="{{ a.appointment_id }}">
+                                            <input type="hidden" name="redirect_tab" value="appointments">
+                                            <button class="btn btn-sm btn-success rounded-3" title="Confirm"><i class="bi bi-check-lg"></i> Confirm</button>
+                                        </form>
+                                        {% endif %}
+                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-3" title="Reschedule"
+                                            onclick="openRescheduleModal('{{ a.appointment_id }}', '{{ a.appointment_code }}', '{{ a.patient.user.full_name|escapejs }}', '{{ a.appointment_date|date:'Y-m-d' }}', '{{ a.appointment_time|time:'H:i' }}', 'appointments')">
+                                            <i class="bi bi-calendar-event"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-3" title="Assign Doctor"
+                                            onclick="openAssignDoctorModal('{{ a.appointment_id }}', '{{ a.appointment_code }}', '{{ a.patient.user.full_name|escapejs }}', '{{ a.doctor.doctor_id }}', 'appointments')">
+                                            <i class="bi bi-person-check"></i>
+                                        </button>
+                                        {% if a.status != 'Cancelled' and a.status != 'Completed' %}
+                                        <button type="button" class="btn btn-sm btn-outline-danger rounded-3" title="Cancel"
+                                            onclick="openCancelModal('{{ a.appointment_id }}', '{{ a.appointment_code }}', '{{ a.patient.user.full_name|escapejs }}', 'appointments')">
+                                            <i class="bi bi-x-lg"></i>
+                                        </button>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 5. PATIENT APPOINTMENT HISTORY -->
+        <!-- ========================================================= -->
+        <section id="section-history" class="section-pane">
+            <div class="desk-card overflow-hidden">
+                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-0">Patient Appointment History Lookup</h6>
+                        <small class="text-muted">View past, confirmed, pending &amp; cancelled appointments for any patient</small>
+                    </div>
+                    <span class="badge bg-info bg-opacity-10 text-info px-3 py-2 rounded-pill">{{ kpis.total_patients }} Registered Patients</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 searchable-table">
+                        <thead>
+                            <tr>
+                                <th>Patient Code</th>
+                                <th>Full Name</th>
+                                <th>Phone &amp; Email</th>
+                                <th>Blood Group</th>
+                                <th>Total Appointments</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in patients %}
+                            <tr>
+                                <td class="fw-bold text-primary">{{ p.patient_code }}</td>
+                                <td class="fw-semibold">{{ p.user.full_name }}</td>
+                                <td>
+                                    <div>{{ p.user.phone }}</div>
+                                    <small class="text-muted">{{ p.user.email }}</small>
+                                </td>
+                                <td><span class="badge bg-danger bg-opacity-10 text-danger">{{ p.blood_group|default:"N/A" }}</span></td>
+                                <td><span class="badge bg-light text-dark border">{{ p.total_appts }} Bookings</span></td>
+                                <td>
+                                    <button class="btn btn-sm btn-desk rounded-3 me-1" onclick="openPatientHistoryModal('{{ p.patient_id }}')">
+                                        <i class="bi bi-clock-history me-1"></i> Appointment History
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 6. DOCTOR AVAILABILITY -->
+        <!-- ========================================================= -->
+        <section id="section-doctors" class="section-pane">
+            <div class="mb-4">
+                <h5 class="fw-bold mb-0">Active Specialists &amp; OPD Timings</h5>
+                <small class="text-muted">Check specialist availability before assigning or scheduling patients</small>
+            </div>
+            <div class="row g-3">
+                {% for d in doctors %}
+                <div class="col-md-6 col-xl-4">
+                    <div class="desk-card p-4 h-100 d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <span class="badge bg-info bg-opacity-10 text-info">{{ d.department.department_name }}</span>
+                                <span class="fw-bold text-success">₹{{ d.consultation_fee|default:"500" }}</span>
+                            </div>
+                            <h5 class="fw-bold mb-0">{{ d.user.full_name }}</h5>
+                            <small class="text-muted d-block mb-3">{{ d.qualification }} • {{ d.specialization }}</small>
+                            <div class="p-2 px-3 bg-light rounded-3 small mb-3">
+                                {% for av in d.availabilities.all %}
+                                <div><strong>{{ av.day_of_week }}:</strong> {{ av.start_time|time:"h:i A" }} – {{ av.end_time|time:"h:i A" }}</div>
+                                {% empty %}
+                                <div>Mon–Sat: 09:30 AM – 05:30 PM</div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <button class="btn btn-sm btn-outline-primary rounded-3 w-100 fw-semibold" onclick="openWalkinForDoctor('{{ d.doctor_id }}')">
+                            <i class="bi bi-calendar-plus me-1"></i> Book with {{ d.user.full_name }}
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODALS -->
+<!-- ========================================================= -->
+
+<!-- Walk-In / New Appointment Modal -->
+<div class="modal fade" id="walkinModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Book Front-Desk Appointment</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_walkin_appointment">
+                <input type="hidden" name="redirect_tab" value="schedule">
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Select Patient</label>
+                        <select name="patient_id" id="walkinPatientId" class="form-select" required>
+                            {% for p in patients %}
+                            <option value="{{ p.patient_id }}">{{ p.user.full_name }} ({{ p.patient_code }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Assign Doctor</label>
+                        <select name="doctor_id" id="walkinDoctorId" class="form-select" required>
+                            {% for d in doctors %}
+                            <option value="{{ d.doctor_id }}">{{ d.user.full_name }} — {{ d.department.department_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Date</label>
+                        <input type="date" name="appointment_date" value="{{ today_date|date:'Y-m-d' }}" class="form-control" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">Time</label>
+                        <input type="time" name="appointment_time" value="11:30" class="form-control" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Visit Type</label>
+                        <select name="appointment_type" class="form-select">
+                            <option value="In-Person">In-Person</option>
+                            <option value="Online">Online</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Reason for Visit</label>
+                        <textarea name="reason_for_visit" rows="2" class="form-control" placeholder="Symptoms or checkup note..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-desk">Confirm &amp; Book</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Reschedule Appointment Modal -->
+<div class="modal fade" id="rescheduleModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Reschedule Appointment</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="reschedule_appointment">
+                <input type="hidden" name="appointment_id" id="resApptId">
+                <input type="hidden" name="redirect_tab" id="resRedirectTab" value="requests">
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <div class="p-2 px-3 bg-light rounded-3 small fw-semibold" id="resApptInfo"></div>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">New Date</label>
+                        <input type="date" name="new_date" id="resNewDate" class="form-control" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-bold">New Time</label>
+                        <input type="time" name="new_time" id="resNewTime" class="form-control" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Reschedule Note</label>
+                        <input type="text" name="reschedule_reason" class="form-control" placeholder="e.g., Patient requested evening slot">
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-desk">Save New Slot &amp; Confirm</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Assign Doctor Modal -->
+<div class="modal fade" id="assignDoctorModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Assign / Reassign Doctor</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="assign_doctor">
+                <input type="hidden" name="appointment_id" id="assignApptId">
+                <input type="hidden" name="redirect_tab" id="assignRedirectTab" value="appointments">
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <div class="p-2 px-3 bg-light rounded-3 small fw-semibold" id="assignApptInfo"></div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Select Specialist Doctor</label>
+                        <select name="doctor_id" id="assignDoctorSelect" class="form-select" required>
+                            {% for d in doctors %}
+                            <option value="{{ d.doctor_id }}">{{ d.user.full_name }} ({{ d.department.department_name }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Assignment Note</label>
+                        <input type="text" name="assign_note" class="form-control" placeholder="Reason for doctor assignment/change">
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-desk">Assign Doctor</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Cancel Appointment Modal -->
+<div class="modal fade" id="cancelModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold text-danger">Cancel Appointment</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="cancel_appointment">
+                <input type="hidden" name="appointment_id" id="cancelApptId">
+                <input type="hidden" name="redirect_tab" id="cancelRedirectTab" value="requests">
+                <div class="modal-body">
+                    <div class="p-2 px-3 bg-light rounded-3 small fw-semibold mb-3" id="cancelApptInfo"></div>
+                    <label class="form-label small fw-bold">Cancellation Reason</label>
+                    <textarea name="cancellation_reason" rows="2" class="form-control" placeholder="Enter reason for cancelling..." required></textarea>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep Slot</button>
+                    <button type="submit" class="btn btn-danger">Confirm Cancellation</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Patient Appointment History Modal -->
+<div class="modal fade" id="patientHistoryModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold" id="patHistTitle">Patient Appointment History</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="patHistBody"></div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-desk" id="patHistBookBtn">
+                    <i class="bi bi-calendar-plus me-1"></i> Book New Appointment
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+<script>
+    const PATIENT_HISTORY = {{ patient_history_json|safe }};
+    const CHARTS_DATA = {{ charts_json|safe }};
+    const INITIAL_TAB = "{{ active_tab|default:'overview'|escapejs }}";
+
+    const SECTION_META = {
+        "overview": ["Front Desk Overview", "Incoming requests, today's schedule & quick approvals"],
+        "requests": ["New Appointment Requests", "Confirm, reschedule, assign doctor or cancel incoming bookings"],
+        "schedule": ["Daily Appointment Schedule", "Chronological doctor-wise daily appointment timeline"],
+        "appointments": ["All Appointments Manager", "Complete front-desk control over hospital bookings"],
+        "history": ["Patient Appointment History", "Inspect past & upcoming bookings for every patient"],
+        "doctors": ["Doctor Availability", "Specialist OPD schedules and direct slot booking"]
+    };
+
+    let sourceChart = null;
+
+    function toggleSidebar(show) {
+        document.getElementById("recSidebar").classList.toggle("show", show);
+        document.getElementById("sidebarBackdrop").classList.toggle("show", show);
+    }
+
+    function switchSection(sec) {
+        if (!SECTION_META[sec]) sec = "overview";
+        document.querySelectorAll(".section-pane").forEach(el => el.classList.remove("active"));
+        document.getElementById("section-" + sec).classList.add("active");
+
+        document.querySelectorAll(".rec-nav-btn").forEach(btn => {
+            btn.classList.toggle("active", btn.dataset.section === sec);
+        });
+
+        const [t, sub] = SECTION_META[sec];
+        document.getElementById("topbarTitle").textContent = t;
+        document.getElementById("topbarSubtitle").textContent = sub;
+
+        const url = new URL(window.location);
+        url.searchParams.set("tab", sec);
+        window.history.replaceState({}, "", url);
+
+        toggleSidebar(false);
+        if (sourceChart) setTimeout(() => sourceChart.resize(), 60);
+    }
+
+    // Quick Search
+    document.getElementById("deskQuickSearch").addEventListener("input", function () {
+        const q = this.value.toLowerCase().trim();
+        const active = document.querySelector(".section-pane.active");
+        if (!active) return;
+        active.querySelectorAll("tbody tr, .timeline-slot").forEach(el => {
+            el.style.display = el.innerText.toLowerCase().includes(q) ? "" : "none";
+        });
+    });
+
+    function filterAllAppts(status, btn) {
+        document.querySelectorAll("#allApptFilters .filter-pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.querySelectorAll("#allAppointmentsTable tbody tr").forEach(row => {
+            const st = row.dataset.status || "";
+            if (status === "All") row.style.display = "";
+            else if (status === "Cancelled") row.style.display = (st === "Cancelled" || st === "Rejected") ? "" : "none";
+            else if (status === "Reschedule") row.style.display = st.includes("Reschedule") ? "" : "none";
+            else row.style.display = (st === status) ? "" : "none";
+        });
+    }
+
+    function filterDailySchedule() {
+        const docId = document.getElementById("scheduleDoctorFilter").value;
+        document.querySelectorAll("#dailyScheduleList .timeline-slot").forEach(card => {
+            card.style.display = (docId === "all" || card.dataset.doctorId === docId) ? "" : "none";
+        });
+    }
+
+    function openRescheduleModal(id, code, pat, dt, tm, tab) {
+        document.getElementById("resApptId").value = id;
+        document.getElementById("resApptInfo").textContent = `${code} • Patient: ${pat}`;
+        document.getElementById("resNewDate").value = dt;
+        document.getElementById("resNewTime").value = tm || "10:30";
+        document.getElementById("resRedirectTab").value = tab;
+        new bootstrap.Modal(document.getElementById("rescheduleModal")).show();
+    }
+
+    function openAssignDoctorModal(id, code, pat, currentDocId, tab) {
+        document.getElementById("assignApptId").value = id;
+        document.getElementById("assignApptInfo").textContent = `${code} • Patient: ${pat}`;
+        document.getElementById("assignDoctorSelect").value = currentDocId;
+        document.getElementById("assignRedirectTab").value = tab;
+        new bootstrap.Modal(document.getElementById("assignDoctorModal")).show();
+    }
+
+    function openCancelModal(id, code, pat, tab) {
+        document.getElementById("cancelApptId").value = id;
+        document.getElementById("cancelApptInfo").textContent = `Cancelling ${code} for ${pat}`;
+        document.getElementById("cancelRedirectTab").value = tab;
+        new bootstrap.Modal(document.getElementById("cancelModal")).show();
+    }
+
+    function openPatientHistoryModal(patId) {
+        const p = PATIENT_HISTORY[patId];
+        if (!p) return;
+        document.getElementById("patHistTitle").textContent = `${p.name} (${p.code}) — Appointment History`;
+        const rows = p.appointments.length
+            ? p.appointments.map(a => `
+                <tr>
+                    <td><strong>${a.code}</strong></td>
+                    <td>${a.doctor}<br><small class="text-muted">${a.department}</small></td>
+                    <td>${a.date}<br><small class="text-muted">${a.time}</small></td>
+                    <td><span class="badge bg-light text-dark border">${a.type}</span> <span class="badge bg-info bg-opacity-10 text-info">${a.source}</span></td>
+                    <td><span class="badge bg-primary">${a.status}</span></td>
+                </tr>
+            `).join("")
+            : `<tr><td colspan="5" class="text-center text-muted py-3">No appointments found for this patient.</td></tr>`;
+
+        document.getElementById("patHistBody").innerHTML = `
+            <div class="p-3 bg-light rounded-3 mb-3 small row g-2">
+                <div class="col-sm-4"><strong>Phone:</strong> ${p.phone}</div>
+                <div class="col-sm-5"><strong>Email:</strong> ${p.email}</div>
+                <div class="col-sm-3"><strong>Blood:</strong> <span class="badge bg-danger">${p.blood_group}</span></div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle">
+                    <thead class="table-light"><tr><th>Code</th><th>Doctor</th><th>Date &amp; Time</th><th>Type / Source</th><th>Status</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        `;
+        const modal = new bootstrap.Modal(document.getElementById("patientHistoryModal"));
+        document.getElementById("patHistBookBtn").onclick = () => {
+            modal.hide();
+            document.getElementById("walkinPatientId").value = p.id;
+            new bootstrap.Modal(document.getElementById("walkinModal")).show();
+        };
+        modal.show();
+    }
+
+    function openWalkinForDoctor(docId) {
+        document.getElementById("walkinDoctorId").value = docId;
+        new bootstrap.Modal(document.getElementById("walkinModal")).show();
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+        sourceChart = new Chart(document.getElementById("recepSourceChart"), {
+            type: "doughnut",
+            data: {
+                labels: CHARTS_DATA.sources.labels,
+                datasets: [{
+                    data: CHARTS_DATA.sources.counts,
+                    backgroundColor: ["#0d9488", "#0284c7", "#64748b"],
+                    borderWidth: 2
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: "64%", plugins: { legend: { position: "bottom" } } }
+        });
+        switchSection(INITIAL_TAB);
+    });
+</script>
+</body>
+</html>

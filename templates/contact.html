@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Contact Us - MediVoice AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="text-center mb-5">
+        <span class="badge bg-info bg-opacity-10 text-info px-3 py-2 rounded-pill fw-bold mb-2">CONTACT HOSPITAL DESK</span>
+        <h1 class="fw-bold" style="color:#183153;">We're Here to Help 24/7</h1>
+        <p class="text-muted mx-auto" style="max-width:600px;">Reach out for emergency care, appointment support, or general hospital inquiries.</p>
+    </div>
+
+    {% if messages %}
+        {% for msg in messages %}
+        <div class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm mb-4">
+            <i class="bi bi-check-circle-fill me-2"></i>{{ msg }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm rounded-4 p-4 h-100" style="background: linear-gradient(145deg, #087f8c, #183153); color:#fff;">
+                <h4 class="fw-bold mb-3">{{ hospital_setting.hospital_name|default:"MediVoice AI Hospital" }}</h4>
+                <p class="text-white text-opacity-75 small mb-4">Connected patient care, AI voice booking, and multi-specialty doctors under one roof.</p>
+
+                <div class="d-flex flex-column gap-3 small">
+                    <div class="d-flex gap-3 align-items-start">
+                        <i class="bi bi-geo-alt-fill fs-5 text-info"></i>
+                        <div>
+                            <div class="fw-bold">Hospital Address</div>
+                            <div class="text-white text-opacity-75">{{ hospital_setting.hospital_address|default:"MediVoice Medical Campus" }}</div>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-3 align-items-start">
+                        <i class="bi bi-telephone-fill fs-5 text-info"></i>
+                        <div>
+                            <div class="fw-bold">Reception Desk</div>
+                            <div class="text-white text-opacity-75">{{ hospital_setting.contact_number|default:"Configured by Hospital Admin" }}</div>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-3 align-items-start">
+                        <i class="bi bi-envelope-fill fs-5 text-info"></i>
+                        <div>
+                            <div class="fw-bold">Email Support</div>
+                            <div class="text-white text-opacity-75">{{ hospital_setting.contact_email|default:"support@medivoice.ai" }}</div>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-3 align-items-start">
+                        <i class="bi bi-clock-fill fs-5 text-info"></i>
+                        <div>
+                            <div class="fw-bold">OPD Timings</div>
+                            <div class="text-white text-opacity-75">
+                                {% if hospital_setting.opening_time %}
+                                    {{ hospital_setting.opening_time|time:"h:i A" }} – {{ hospital_setting.closing_time|time:"h:i A" }} ({{ hospital_setting.working_days }})
+                                {% else %}
+                                    Monday - Saturday | Emergency 24/7
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5 h-100 bg-white">
+                <h4 class="fw-bold mb-1" style="color:#183153;">Send Us a Message</h4>
+                <p class="text-muted small mb-4">Our reception &amp; patient care team will respond shortly.</p>
+                <form method="POST">
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Your Name</label>
+                            <input type="text" name="name" class="form-control" value="{{ current_user.full_name|default:'' }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Phone (10 Digits)</label>
+                            <input type="text" name="phone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}"
+                                value="{{ current_user.phone|default:'' }}"
+                                oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Subject</label>
+                            <input type="text" name="subject" class="form-control" placeholder="Appointment query / Feedback / Report help" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Message</label>
+                            <textarea name="message" rows="4" class="form-control" placeholder="Write your message here..." required></textarea>
+                        </div>
+                        <div class="col-12 text-end">
+                            <button type="submit" class="btn px-4 py-2 rounded-3 fw-bold text-white" style="background:#087f8c;">
+                                <i class="bi bi-send-fill me-1"></i> Send Message
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

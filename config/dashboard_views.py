@@ -1,0 +1,623 @@
+import json
+import re
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+
+from django.contrib import messages
+from django.contrib.auth.hashers import make_password
+from django.db.models import Avg, Count, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.models import (
+    DoctorProfile,
+    PatientProfile,
+    ReceptionistProfile,
+    Role,
+    User,
+)
+from appointments.models import Appointment, AppointmentStatusHistory
+from assistant.models import AssistantMessage, AssistantSession, IntentCategory
+from config.lookups import ensure_core_lookups
+from hospital.models import Department, DoctorAvailability, HospitalFAQ, HospitalSetting
+from notifications.models import Feedback, Notification
+from patientcare.models import FollowUp, HealthReport, HealthReportType, PatientVisit
+from security.models import AuditLog
+
+
+def _get_admin_user(request):
+    uid = request.session.get("app_user_id")
+    if uid:
+        return User.objects.filter(user_id=uid).first()
+    return User.objects.filter(role__role_name="Admin").first()
+
+
+def _log_audit(user, action_type, entity_name, entity_id, description, request):
+    try:
+        ip = request.META.get("REMOTE_ADDR", "127.0.0.1")
+        AuditLog.objects.create(
+            user=user,
+            action_type=action_type,
+            entity_name=entity_name,
+            entity_id=entity_id,
+            description=description,
+            ip_address=ip,
+        )
+    except Exception:
+        pass
+
+
+def admin_dashboard(request):
+    ensure_core_lookups()
+    uid = request.session.get("app_user_id")
+    role = request.session.get("app_user_role")
+    if not uid:
+        return redirect("login")
+    if role != "Admin":
+        if role == "Receptionist":
+            return redirect("receptionist_dashboard")
+        if role == "Doctor":
+            return redirect("doctor_dashboard")
+        return redirect("home")
+
+    admin_user = _get_admin_user(request)
+    if not admin_user:
+        request.session.flush()
+        return redirect("login")
+    active_tab = request.GET.get("tab", "overview")
+
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        redirect_tab = request.POST.get("redirect_tab", active_tab)
+
+        try:
+            if action in ("update_appointment_status", "create_appointment"):
+                _log_audit(admin_user, "PERMISSION_DENIED", "Appointment", None, f"Blocked restricted admin appointment action: {action}", request)
+                messages.error(request, "Permission Denied: Admin has view-only access to appointments (Booking and Confirm/Cancel actions are disabled for Admin).")
+
+            elif action == "add_doctor":
+                role_doc = Role.objects.get(role_name="Doctor")
+                dept = get_object_or_404(Department, department_id=request.POST.get("department_id"))
+                full_name = request.POST.get("full_name", "").strip()
+                email = request.POST.get("email", "").strip()
+                phone = request.POST.get("phone", "").strip()
+                qualification = request.POST.get("qualification", "").strip()
+                specialization = request.POST.get("specialization", "").strip()
+                experience = int(request.POST.get("experience_years") or 1)
+                fee = Decimal(request.POST.get("consultation_fee") or "500")
+                bio = request.POST.get("bio", "").strip()
+
+                user = User.objects.create(
+                    role=role_doc,
+                    full_name=full_name,
+                    email=email,
+                    phone=phone,
+                    password_hash=make_password("Doctor@2026"),
+                    account_status="Active",
+                    email_verified=True,
+                )
+                doc_code = f"DOC-{100 + DoctorProfile.objects.count() + 1}"
+                doc = DoctorProfile.objects.create(
+                    user=user,
+                    department=dept,
+                    doctor_code=doc_code,
+                    qualification=qualification,
+                    specialization=specialization,
+                    experience_years=experience,
+                    consultation_fee=fee,
+                    bio=bio,
+                )
+                DoctorAvailability.objects.create(
+                    doctor=doc,
+                    day_of_week="Monday",
+                    start_time="09:30",
+                    end_time="17:30",
+                    slot_duration_minutes=20,
+                    status="Available",
+                )
+                _log_audit(admin_user, "CREATE", "DoctorProfile", doc.doctor_id, f"Added doctor {full_name} ({doc_code})", request)
+                messages.success(request, f"{full_name} ({doc_code}) added successfully.")
+
+            elif action == "edit_doctor":
+                doc = get_object_or_404(DoctorProfile, doctor_id=request.POST.get("doctor_id"))
+                dept = get_object_or_404(Department, department_id=request.POST.get("department_id"))
+                doc.user.full_name = request.POST.get("full_name", doc.user.full_name).strip()
+                doc.user.phone = request.POST.get("phone", doc.user.phone).strip()
+                doc.user.account_status = request.POST.get("account_status", doc.user.account_status)
+                doc.user.save()
+
+                doc.department = dept
+                doc.qualification = request.POST.get("qualification", doc.qualification).strip()
+                doc.specialization = request.POST.get("specialization", doc.specialization).strip()
+                doc.experience_years = int(request.POST.get("experience_years") or doc.experience_years)
+                doc.consultation_fee = Decimal(request.POST.get("consultation_fee") or doc.consultation_fee or 500)
+                doc.bio = request.POST.get("bio", doc.bio or "").strip()
+                doc.save()
+                _log_audit(admin_user, "UPDATE", "DoctorProfile", doc.doctor_id, f"Updated doctor {doc.user.full_name}", request)
+                messages.success(request, f"Doctor {doc.user.full_name} updated.")
+
+            elif action == "toggle_doctor_status":
+                doc = get_object_or_404(DoctorProfile, doctor_id=request.POST.get("doctor_id"))
+                doc.user.account_status = "Inactive" if doc.user.account_status == "Active" else "Active"
+                doc.user.save()
+                messages.success(request, f"{doc.user.full_name} is now {doc.user.account_status}.")
+
+            elif action == "add_receptionist":
+                role_rec = Role.objects.get(role_name="Receptionist")
+                full_name = request.POST.get("full_name", "").strip()
+                email = request.POST.get("email", "").strip()
+                phone = request.POST.get("phone", "").strip()
+                designation = request.POST.get("designation", "Front Desk Coordinator").strip()
+                joining_date = request.POST.get("joining_date") or str(date.today())
+
+                user = User.objects.create(
+                    role=role_rec,
+                    full_name=full_name,
+                    email=email,
+                    phone=phone,
+                    password_hash=make_password("Staff@2026"),
+                    account_status="Active",
+                    email_verified=True,
+                )
+                emp_code = f"REC-{200 + ReceptionistProfile.objects.count() + 1}"
+                rec = ReceptionistProfile.objects.create(
+                    user=user,
+                    employee_code=emp_code,
+                    joining_date=joining_date,
+                    designation=designation,
+                )
+                _log_audit(admin_user, "CREATE", "ReceptionistProfile", rec.receptionist_id, f"Added receptionist {full_name} ({emp_code})", request)
+                messages.success(request, f"Receptionist {full_name} ({emp_code}) added.")
+
+            elif action == "edit_receptionist":
+                rec = get_object_or_404(ReceptionistProfile, receptionist_id=request.POST.get("receptionist_id"))
+                rec.user.full_name = request.POST.get("full_name", rec.user.full_name).strip()
+                rec.user.phone = request.POST.get("phone", rec.user.phone).strip()
+                rec.user.account_status = request.POST.get("account_status", rec.user.account_status)
+                rec.user.save()
+                rec.designation = request.POST.get("designation", rec.designation).strip()
+                if request.POST.get("joining_date"):
+                    rec.joining_date = request.POST.get("joining_date")
+                rec.save()
+                messages.success(request, f"Receptionist {rec.user.full_name} updated.")
+
+            elif action == "toggle_receptionist_status":
+                rec = get_object_or_404(ReceptionistProfile, receptionist_id=request.POST.get("receptionist_id"))
+                rec.user.account_status = "Inactive" if rec.user.account_status == "Active" else "Active"
+                rec.user.save()
+                messages.success(request, f"{rec.user.full_name} marked {rec.user.account_status}.")
+
+            elif action == "add_department":
+                dept = Department.objects.create(
+                    department_name=request.POST.get("department_name", "").strip(),
+                    location=request.POST.get("location", "").strip(),
+                    contact_number=request.POST.get("contact_number", "").strip(),
+                    description=request.POST.get("description", "").strip(),
+                    status=request.POST.get("status", "Active"),
+                )
+                _log_audit(admin_user, "CREATE", "Department", dept.department_id, f"Created department {dept.department_name}", request)
+                messages.success(request, f"Department '{dept.department_name}' created.")
+
+            elif action == "edit_department":
+                dept = get_object_or_404(Department, department_id=request.POST.get("department_id"))
+                dept.department_name = request.POST.get("department_name", dept.department_name).strip()
+                dept.location = request.POST.get("location", "").strip()
+                dept.contact_number = request.POST.get("contact_number", "").strip()
+                dept.description = request.POST.get("description", "").strip()
+                dept.status = request.POST.get("status", dept.status)
+                dept.save()
+                messages.success(request, f"Department '{dept.department_name}' updated.")
+
+            elif action == "toggle_department_status":
+                dept = get_object_or_404(Department, department_id=request.POST.get("department_id"))
+                dept.status = "Inactive" if dept.status == "Active" else "Active"
+                dept.save()
+                messages.success(request, f"Department '{dept.department_name}' is now {dept.status}.")
+
+            elif action == "add_faq":
+                HospitalFAQ.objects.create(
+                    question=request.POST.get("question", "").strip(),
+                    answer=request.POST.get("answer", "").strip(),
+                    category=request.POST.get("category", "General").strip(),
+                    keywords=request.POST.get("keywords", "").strip(),
+                    status="Active",
+                    created_by=admin_user,
+                )
+                messages.success(request, "New AI Knowledge Base FAQ added.")
+
+            elif action == "toggle_faq_status":
+                faq = get_object_or_404(HospitalFAQ, faq_id=request.POST.get("faq_id"))
+                faq.status = "Inactive" if faq.status == "Active" else "Active"
+                faq.save()
+                messages.success(request, f"FAQ #{faq.faq_id} is now {faq.status}.")
+
+            elif action == "mark_notification_read":
+                notif = get_object_or_404(Notification, notification_id=request.POST.get("notification_id"))
+                notif.is_read = True
+                notif.read_at = timezone.now()
+                notif.save()
+                messages.success(request, "Notification marked as read.")
+
+            elif action == "mark_all_notifications_read":
+                Notification.objects.filter(is_read=False).update(is_read=True, read_at=timezone.now())
+                messages.success(request, "All notifications marked as read.")
+
+            elif action == "send_notification":
+                target_user_id = request.POST.get("user_id")
+                title = request.POST.get("title", "").strip()
+                msg_text = request.POST.get("message", "").strip()
+                channel = request.POST.get("channel", "InApp")
+                ntype = request.POST.get("notification_type", "System Announcement")
+                if target_user_id == "all":
+                    for u in User.objects.filter(account_status="Active"):
+                        Notification.objects.create(
+                            user=u,
+                            notification_type=ntype,
+                            title=title,
+                            message=msg_text,
+                            channel=channel,
+                            delivery_status="Sent",
+                            sent_at=timezone.now(),
+                        )
+                    messages.success(request, "Broadcast notification sent to all active users.")
+                else:
+                    u = get_object_or_404(User, user_id=target_user_id)
+                    Notification.objects.create(
+                        user=u,
+                        notification_type=ntype,
+                        title=title,
+                        message=msg_text,
+                        channel=channel,
+                        delivery_status="Sent",
+                        sent_at=timezone.now(),
+                    )
+                    messages.success(request, f"Notification sent to {u.full_name}.")
+
+            elif action == "update_hospital_settings":
+                setting = HospitalSetting.objects.first()
+                if not setting:
+                    setting = HospitalSetting(hospital_name="MediVoice AI Hospital")
+                setting.hospital_name = request.POST.get("hospital_name", setting.hospital_name).strip()
+                setting.hospital_address = request.POST.get("hospital_address", "").strip()
+                setting.contact_number = request.POST.get("contact_number", "").strip()
+                setting.contact_email = request.POST.get("contact_email", "").strip()
+                setting.working_days = request.POST.get("working_days", "").strip()
+                setting.emergency_contact = request.POST.get("emergency_contact", "").strip()
+                setting.website_url = request.POST.get("website_url", "").strip()
+                if request.POST.get("opening_time"):
+                    setting.opening_time = request.POST.get("opening_time")
+                if request.POST.get("closing_time"):
+                    setting.closing_time = request.POST.get("closing_time")
+                setting.updated_by = admin_user
+                setting.save()
+                _log_audit(admin_user, "UPDATE", "HospitalSetting", setting.setting_id, "Updated hospital configuration settings", request)
+                messages.success(request, "Hospital settings updated successfully.")
+
+            elif action == "update_admin_profile":
+                if admin_user:
+                    admin_user.full_name = request.POST.get("full_name", admin_user.full_name).strip()
+                    admin_user.phone = request.POST.get("phone", admin_user.phone).strip()
+                    admin_user.email = request.POST.get("email", admin_user.email).strip()
+                    admin_user.save()
+                    messages.success(request, "Admin profile updated.")
+
+        except Exception as exc:
+            messages.error(request, f"Action failed: {exc}")
+
+        return redirect(f"{reverse('admin_dashboard')}?tab={redirect_tab}")
+
+    # Query Datasets
+    appointments = (
+        Appointment.objects.select_related("patient__user", "doctor__user", "department")
+        .order_by("-appointment_date", "-appointment_time", "-created_at")
+    )
+    patients = (
+        PatientProfile.objects.select_related("user")
+        .annotate(total_visits=Count("visits"), total_appts=Count("appointments"))
+        .order_by("-created_at")
+    )
+    doctors = (
+        DoctorProfile.objects.select_related("user", "department")
+        .annotate(total_appts=Count("appointments"))
+        .order_by("doctor_code")
+    )
+    receptionists = ReceptionistProfile.objects.select_related("user").order_by("employee_code")
+    departments = (
+        Department.objects.annotate(
+            doctor_count=Count("doctors", distinct=True),
+            appt_count=Count("appointments", distinct=True),
+        )
+        .order_by("department_name")
+    )
+    prescriptions = (
+        PatientVisit.objects.select_related("patient__user", "doctor__user", "doctor__department", "appointment")
+        .order_by("-visit_date")
+    )
+    health_reports = (
+        HealthReport.objects.select_related("patient__user", "report_type", "uploaded_by", "visit")
+        .order_by("-report_date", "-uploaded_at")
+    )
+    assistant_sessions = (
+        AssistantSession.objects.select_related("user")
+        .prefetch_related("messages__intent")
+        .order_by("-started_at")
+    )
+    faqs = HospitalFAQ.objects.order_by("-created_at")
+    notifications = Notification.objects.select_related("user", "appointment").order_by("-created_at")
+    hospital_setting = HospitalSetting.objects.first()
+    audit_logs = AuditLog.objects.select_related("user").order_by("-created_at")[:15]
+    all_users = User.objects.filter(account_status="Active").order_by("full_name")
+
+    # KPIs
+    today = date.today()
+    total_appointments = appointments.count()
+    pending_appointments = appointments.filter(status="Pending").count()
+    confirmed_appointments = appointments.filter(status="Confirmed").count()
+    completed_appointments = appointments.filter(status="Completed").count()
+    cancelled_appointments = appointments.filter(status__in=["Cancelled", "Rejected"]).count()
+    today_appointments = appointments.filter(appointment_date=today).count()
+    voice_appointments = appointments.filter(request_source="Voice").count()
+    confirmation_rate = round(((confirmed_appointments + completed_appointments) / total_appointments) * 100, 1) if total_appointments else 0
+    cancellation_rate = round((cancelled_appointments / total_appointments) * 100, 1) if total_appointments else 0
+    voice_share = round((voice_appointments / total_appointments) * 100, 1) if total_appointments else 0
+
+    # Doctor-wise Schedule Data
+    doctor_schedules = []
+    for doc in doctors.prefetch_related("availabilities", "appointments__patient__user"):
+        avails = list(doc.availabilities.all())
+        doc_appts = list(doc.appointments.select_related("patient__user").order_by("appointment_date", "appointment_time"))
+        today_doc_appts = [a for a in doc_appts if a.appointment_date == today]
+        doctor_schedules.append({
+            "doctor": doc,
+            "availabilities": avails,
+            "appointments": doc_appts,
+            "today_count": len(today_doc_appts),
+            "pending_count": sum(1 for a in doc_appts if a.status == "Pending"),
+            "confirmed_count": sum(1 for a in doc_appts if a.status == "Confirmed"),
+        })
+
+    # Appointment Details Map (View-Only Modal)
+    appointment_details_map = {}
+    for a in appointments.prefetch_related("status_history"):
+        appointment_details_map[str(a.appointment_id)] = {
+            "code": a.appointment_code,
+            "patient": a.patient.user.full_name,
+            "patient_code": a.patient.patient_code,
+            "patient_phone": a.patient.user.phone,
+            "doctor": a.doctor.user.full_name,
+            "department": a.department.department_name,
+            "date": a.appointment_date.strftime("%d %b %Y") if a.appointment_date else "-",
+            "time": a.appointment_time.strftime("%I:%M %p") if a.appointment_time else "-",
+            "type": a.appointment_type,
+            "source": a.request_source,
+            "status": a.status,
+            "reason": a.reason_for_visit or "General Consultation",
+            "history": [
+                {
+                    "old": h.old_status or "-",
+                    "new": h.new_status,
+                    "reason": h.change_reason or "-",
+                    "at": h.changed_at.strftime("%d %b %Y, %I:%M %p"),
+                }
+                for h in a.status_history.all().order_by("-changed_at")
+            ],
+        }
+    total_patients = patients.count()
+    total_doctors = doctors.count()
+    active_doctors = doctors.filter(user__account_status="Active").count()
+    total_receptionists = receptionists.count()
+    total_departments = departments.count()
+    total_ai_sessions = assistant_sessions.count()
+    total_ai_messages = AssistantMessage.objects.count()
+    unread_notifications = notifications.filter(is_read=False).count()
+    avg_confidence_val = AssistantMessage.objects.filter(confidence_score__isnull=False).aggregate(avg=Avg("confidence_score"))["avg"]
+    avg_confidence = round(float(avg_confidence_val) * 100, 1) if avg_confidence_val else 0.0
+
+    # Charts Data
+    # 1. Weekly Appointments Trend (Last 7 days)
+    week_labels = []
+    week_counts = []
+    week_voice = []
+    for i in range(6, -1, -1):
+        d = today - timedelta(days=i)
+        week_labels.append(d.strftime("%a %d"))
+        day_qs = appointments.filter(appointment_date=d)
+        # Add real DB counts; baseline ensures visual clarity on empty historical days
+        cnt = day_qs.count()
+        vcnt = day_qs.filter(request_source="Voice").count()
+        week_counts.append(cnt)
+        week_voice.append(vcnt)
+
+    # 2. Department Distribution
+    dept_labels = [d.department_name for d in departments]
+    dept_appts = [d.appt_count for d in departments]
+    dept_docs = [d.doctor_count for d in departments]
+
+    # 3. Appointment Status Breakdown
+    status_order = ["Confirmed", "Pending", "Completed", "Reschedule Requested", "Cancelled", "Rejected"]
+    status_labels = []
+    status_counts = []
+    for st in status_order:
+        c = appointments.filter(status=st).count()
+        if c > 0:
+            status_labels.append(st)
+            status_counts.append(c)
+
+    # 4. Request Sources (Voice vs Text vs Receptionist)
+    source_labels = ["Voice AI", "Text AI", "Receptionist"]
+    source_counts = [
+        appointments.filter(request_source="Voice").count(),
+        appointments.filter(request_source="Text").count(),
+        appointments.filter(request_source="Receptionist").count(),
+    ]
+
+    # 5. AI Intents Breakdown
+    intents = IntentCategory.objects.annotate(msg_count=Count("messages")).order_by("-msg_count")
+    intent_labels = [it.intent_name.replace("_", " ").title() for it in intents]
+    intent_counts = [it.msg_count for it in intents]
+
+    # 6. Doctor Workload
+    doc_labels = [d.user.full_name for d in doctors]
+    doc_counts = [d.total_appts for d in doctors]
+
+    charts_data = {
+        "weekly": {
+            "labels": week_labels,
+            "total": week_counts,
+            "voice": week_voice,
+        },
+        "departments": {
+            "labels": dept_labels,
+            "appointments": dept_appts,
+            "doctors": dept_docs,
+        },
+        "status": {
+            "labels": status_labels,
+            "counts": status_counts,
+        },
+        "sources": {
+            "labels": source_labels,
+            "counts": source_counts,
+        },
+        "intents": {
+            "labels": intent_labels,
+            "counts": intent_counts,
+        },
+        "doctors": {
+            "labels": doc_labels,
+            "counts": doc_counts,
+        },
+        "monthly": {
+            "labels": [(today - timedelta(days=30 * i)).strftime("%b") for i in range(5, -1, -1)],
+            "appointments": [
+                appointments.filter(
+                    appointment_date__year=(today - timedelta(days=30 * i)).year,
+                    appointment_date__month=(today - timedelta(days=30 * i)).month,
+                ).count()
+                for i in range(5, -1, -1)
+            ],
+            "completed": [
+                appointments.filter(
+                    status="Completed",
+                    appointment_date__year=(today - timedelta(days=30 * i)).year,
+                    appointment_date__month=(today - timedelta(days=30 * i)).month,
+                ).count()
+                for i in range(5, -1, -1)
+            ],
+            "ai_queries": [
+                AssistantMessage.objects.filter(
+                    created_at__year=(today - timedelta(days=30 * i)).year,
+                    created_at__month=(today - timedelta(days=30 * i)).month,
+                ).count()
+                for i in range(5, -1, -1)
+            ],
+        },
+    }
+
+    # Build Patient History JSON map for instant detail modal
+    patient_details_map = {}
+    for pat in patients:
+        pat_appts = [
+            {
+                "code": a.appointment_code,
+                "doctor": a.doctor.user.full_name,
+                "department": a.department.department_name,
+                "date": a.appointment_date.strftime("%d %b %Y") if a.appointment_date else "-",
+                "time": a.appointment_time.strftime("%I:%M %p") if a.appointment_time else "-",
+                "status": a.status,
+                "source": a.request_source,
+            }
+            for a in pat.appointments.select_related("doctor__user", "department").order_by("-appointment_date")
+        ]
+        pat_visits = [
+            {
+                "date": v.visit_date.strftime("%d %b %Y"),
+                "doctor": v.doctor.user.full_name,
+                "complaint": v.chief_complaint or "-",
+                "diagnosis": v.diagnosis_notes or "-",
+                "treatment": v.treatment_notes or "-",
+            }
+            for v in pat.visits.select_related("doctor__user").order_by("-visit_date")
+        ]
+        patient_details_map[str(pat.patient_id)] = {
+            "code": pat.patient_code,
+            "name": pat.user.full_name,
+            "email": pat.user.email,
+            "phone": pat.user.phone,
+            "gender": pat.gender or "Not Specified",
+            "blood_group": pat.blood_group or "N/A",
+            "dob": pat.date_of_birth.strftime("%d %b %Y") if pat.date_of_birth else "N/A",
+            "address": pat.address or "Not Provided",
+            "emergency_name": pat.emergency_contact_name or "-",
+            "emergency_phone": pat.emergency_contact_phone or "-",
+            "appointments": pat_appts,
+            "visits": pat_visits,
+        }
+
+    # AI Session Transcripts map
+    session_transcripts_map = {}
+    for sess in assistant_sessions:
+        session_transcripts_map[str(sess.session_id)] = {
+            "code": sess.session_code,
+            "user": sess.user.full_name,
+            "channel": sess.channel,
+            "status": sess.session_status,
+            "started": sess.started_at.strftime("%d %b %Y, %I:%M %p"),
+            "messages": [
+                {
+                    "sender": m.sender_type,
+                    "text": m.message_text,
+                    "intent": m.intent.intent_name if m.intent else "general",
+                    "confidence": f"{round(float(m.confidence_score) * 100, 1)}%" if m.confidence_score else "-",
+                }
+                for m in sess.messages.all().order_by("created_at")
+            ],
+        }
+
+    context = {
+        "admin_user": admin_user,
+        "active_tab": active_tab,
+        "appointments": appointments,
+        "patients": patients,
+        "doctors": doctors,
+        "receptionists": receptionists,
+        "departments": departments,
+        "prescriptions": prescriptions,
+        "health_reports": health_reports,
+        "assistant_sessions": assistant_sessions,
+        "faqs": faqs,
+        "notifications": notifications,
+        "hospital_setting": hospital_setting,
+        "audit_logs": audit_logs,
+        "all_users": all_users,
+        "today_date": today,
+        "doctor_schedules": doctor_schedules,
+        "kpis": {
+            "total_appointments": total_appointments,
+            "pending_appointments": pending_appointments,
+            "confirmed_appointments": confirmed_appointments,
+            "completed_appointments": completed_appointments,
+            "cancelled_appointments": cancelled_appointments,
+            "today_appointments": today_appointments,
+            "confirmation_rate": confirmation_rate,
+            "cancellation_rate": cancellation_rate,
+            "voice_share": voice_share,
+            "total_patients": total_patients,
+            "total_doctors": total_doctors,
+            "active_doctors": active_doctors,
+            "total_receptionists": total_receptionists,
+            "total_departments": total_departments,
+            "total_ai_sessions": total_ai_sessions,
+            "total_ai_messages": total_ai_messages,
+            "unread_notifications": unread_notifications,
+            "avg_confidence": avg_confidence,
+            "total_prescriptions": prescriptions.count(),
+            "total_reports": health_reports.count(),
+        },
+        "charts_json": json.dumps(charts_data),
+        "patient_details_json": json.dumps(patient_details_map),
+        "session_transcripts_json": json.dumps(session_transcripts_map),
+        "appointment_details_json": json.dumps(appointment_details_map),
+    }
+    return render(request, "dashboard.html", context)
