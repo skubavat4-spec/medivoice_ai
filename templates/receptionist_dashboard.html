@@ -1140,11 +1140,8 @@
         document.getElementById("topbarTitle").textContent = t;
         document.getElementById("topbarSubtitle").textContent = sub;
 
-        const url = new URL(window.location);
-        url.searchParams.set("tab", sec);
-        window.history.replaceState({}, "", url);
-
         toggleSidebar(false);
+        try{if(window.top!==window.self){window.top.document.title=document.title;}}catch(e){}
         if (sourceChart) setTimeout(() => sourceChart.resize(), 60);
     }
 

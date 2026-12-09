@@ -1568,6 +1568,19 @@
                         </form>
                     </div>
 
+                    <div class="dash-card p-4 mb-4">
+                        <h6 class="fw-bold mb-2"><i class="bi bi-key-fill text-warning me-2"></i>Staff Registration Verification Codes</h6>
+                        <p class="text-muted small mb-2">Share these official codes only with verified hospital staff to prevent unauthorized registration:</p>
+                        <div class="p-2 px-3 bg-light rounded-3 mb-2 d-flex justify-content-between align-items-center small">
+                            <span class="fw-semibold">Doctor Verification Code</span>
+                            <code class="fw-bold text-primary fs-6">MV-DOC-2026</code>
+                        </div>
+                        <div class="p-2 px-3 bg-light rounded-3 d-flex justify-content-between align-items-center small">
+                            <span class="fw-semibold">Receptionist Verification Code</span>
+                            <code class="fw-bold text-success fs-6">MV-REC-2026</code>
+                        </div>
+                    </div>
+
                     <div class="dash-card p-4">
                         <h6 class="fw-bold mb-3"><i class="bi bi-shield-lock-fill text-success me-2"></i>Recent Security Audit Logs</h6>
                         <div class="list-group list-group-flush">
@@ -2141,12 +2154,8 @@
         document.getElementById("topbarTitle").textContent = title;
         document.getElementById("topbarSubtitle").textContent = sub;
 
-        // Update URL query param smoothly without reload
-        const url = new URL(window.location);
-        url.searchParams.set("tab", sectionId);
-        window.history.replaceState({}, "", url);
-
         toggleSidebar(false);
+        try{if(window.top!==window.self){window.top.document.title=document.title;}}catch(e){}
 
         // Resize Chart.js canvases cleanly after becoming visible
         setTimeout(() => {

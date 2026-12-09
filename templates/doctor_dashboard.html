@@ -751,8 +751,8 @@ function switchSection(sec) {
     document.querySelectorAll(".doc-nav-btn").forEach(b => b.classList.toggle("active", b.dataset.section === sec));
     document.getElementById("topbarTitle").textContent = SECTION_META[sec][0];
     document.getElementById("topbarSubtitle").textContent = SECTION_META[sec][1];
-    const url = new URL(window.location); url.searchParams.set("tab", sec); window.history.replaceState({}, "", url);
     toggleSidebar(false);
+    try{if(window.top!==window.self){window.top.document.title=document.title;}}catch(e){}
     setTimeout(() => chartInstances.forEach(c => c.resize()), 60);
 }
 

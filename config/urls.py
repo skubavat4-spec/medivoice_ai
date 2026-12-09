@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import path
 from .views import (
     about,
+    app_entry_view,
     assistant_api,
     contact_view,
     download_report_pdf,
@@ -21,6 +22,7 @@ from .doctor_views import doctor_dashboard, serve_user_avatar
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', root_view, name='root'),
+    path('app/', app_entry_view, name='app_entry'),
     path('home/', home, name='home'),
     path('about/', about, name='about'),
     path('services/', services, name='services'),

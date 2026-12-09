@@ -12,12 +12,16 @@ from django.utils import timezone
 from accounts.models import DoctorProfile, PatientProfile, ReceptionistProfile, Role, User
 from appointments.models import Appointment
 from assistant.models import AssistantMessage, AssistantSession, IntentCategory
-from config.lookups import ensure_core_lookups
+from config.lookups import (
+    DOCTOR_INVITE_CODE,
+    RECEPTIONIST_INVITE_CODE,
+    ensure_core_lookups,
+)
 from config.pdf_utils import generate_medical_pdf
 from hospital.models import Department, HospitalFAQ, HospitalSetting
 from notifications.models import Notification
 from patientcare.models import FollowUp, HealthReport, PatientVisit
-from security.models import UserSession
+from security.models import AuditLog, UserSession
 
 
 def _redirect_by_role(role_name):
@@ -45,6 +49,10 @@ def _require_patient_user(request):
 
 
 def root_view(request):
+    return render(request, "spa_shell.html")
+
+
+def app_entry_view(request):
     uid = request.session.get("app_user_id")
     role = request.session.get("app_user_role")
     if uid and role:
@@ -112,12 +120,18 @@ def register_view(request):
             "email": email,
         }
 
-        if role_name not in ("Patient", "Doctor", "Receptionist", "Admin"):
-            error = "Invalid role selected."
+        if role_name not in ("Patient", "Doctor", "Receptionist"):
+            error = "Self-registration is only available for Patient, Doctor, and Receptionist."
         elif not full_name:
             error = "Full name is required."
         elif not re.fullmatch(r"\d{10}", phone):
             error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
+        elif role_name == "Doctor" and (request.POST.get("staff_invite_code") or "").strip() != DOCTOR_INVITE_CODE:
+            error = "Invalid Hospital Doctor Verification Code. Please obtain the official code from Hospital Admin."
+        elif role_name == "Doctor" and not (request.POST.get("license_number") or "").strip():
+            error = "Medical Registration / License Number is required for Doctor verification."
+        elif role_name == "Receptionist" and (request.POST.get("staff_invite_code") or "").strip() != RECEPTIONIST_INVITE_CODE:
+            error = "Invalid Hospital Receptionist Verification Code. Please obtain the official code from Hospital Admin."
         elif len(password) < 8:
             error = "Password must be at least 8 characters long."
         elif password != confirm_password:
@@ -143,12 +157,12 @@ def register_view(request):
                     user=user,
                     patient_code=f"PAT-{1000 + user.user_id}",
                     gender=(request.POST.get("gender") or "").strip() or None,
-                    blood_group=(request.POST.get("blood_group") or "").strip() or None,
                     date_of_birth=request.POST.get("date_of_birth") or None,
                 )
             elif role_name == "Doctor":
                 dept = get_object_or_404(Department, department_id=request.POST.get("department_id"))
-                DoctorProfile.objects.create(
+                lic_no = (request.POST.get("license_number") or "").strip()
+                doc_prof = DoctorProfile.objects.create(
                     user=user,
                     department=dept,
                     doctor_code=f"DOC-{100 + user.user_id}",
@@ -156,13 +170,52 @@ def register_view(request):
                     specialization=(request.POST.get("specialization") or "Consultant").strip(),
                     experience_years=int(request.POST.get("experience_years") or 1),
                     consultation_fee=Decimal(request.POST.get("consultation_fee") or "500"),
+                    bio=f"Medical License / Reg No: {lic_no}",
+                )
+                admin_u = User.objects.filter(role__role_name="Admin").first()
+                if admin_u:
+                    Notification.objects.create(
+                        user=admin_u,
+                        notification_type="New Doctor Registered",
+                        title=f"Verified Doctor Joined: {full_name}",
+                        message=f"Dr. {full_name} ({dept.department_name}, License: {lic_no}) registered with verified staff code.",
+                        channel="InApp",
+                        delivery_status="Sent",
+                        sent_at=timezone.now(),
+                    )
+                AuditLog.objects.create(
+                    user=user,
+                    action_type="DOCTOR_REGISTERED",
+                    entity_name="DoctorProfile",
+                    entity_id=doc_prof.doctor_id,
+                    description=f"Verified Doctor {full_name} registered (License: {lic_no})",
+                    ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
                 )
             elif role_name == "Receptionist":
-                ReceptionistProfile.objects.create(
+                rec_prof = ReceptionistProfile.objects.create(
                     user=user,
                     employee_code=f"REC-{200 + user.user_id}",
                     joining_date=date.today(),
                     designation=(request.POST.get("designation") or "Front Desk Coordinator").strip(),
+                )
+                admin_u = User.objects.filter(role__role_name="Admin").first()
+                if admin_u:
+                    Notification.objects.create(
+                        user=admin_u,
+                        notification_type="New Receptionist Registered",
+                        title=f"Verified Receptionist Joined: {full_name}",
+                        message=f"{full_name} ({rec_prof.employee_code}) registered with verified staff code.",
+                        channel="InApp",
+                        delivery_status="Sent",
+                        sent_at=timezone.now(),
+                    )
+                AuditLog.objects.create(
+                    user=user,
+                    action_type="RECEPTIONIST_REGISTERED",
+                    entity_name="ReceptionistProfile",
+                    entity_id=rec_prof.receptionist_id,
+                    description=f"Verified Receptionist {full_name} registered",
+                    ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
                 )
 
             messages.success(request, f"{role_name} registration successful! Please login to continue.")

@@ -1,11 +1,18 @@
-from accounts.models import Role
+from django.contrib.auth.hashers import make_password
+
+from accounts.models import Role, User
 from assistant.models import IntentCategory
 from hospital.models import Department
 from patientcare.models import HealthReportType
 
+ADMIN_DEFAULT_EMAIL = "admin@medivoice.ai"
+ADMIN_DEFAULT_PASSWORD = "MediVoice@2026"
+DOCTOR_INVITE_CODE = "MV-DOC-2026"
+RECEPTIONIST_INVITE_CODE = "MV-REC-2026"
+
 
 def ensure_core_lookups():
-    """Ensure only structural lookup records exist (no dummy users or clinical data)."""
+    """Ensure core lookup rows and the single system Admin account exist."""
     roles = [
         ("Admin", "Hospital system administrator"),
         ("Doctor", "Medical specialist and consulting physician"),
@@ -14,6 +21,21 @@ def ensure_core_lookups():
     ]
     for rname, rdesc in roles:
         Role.objects.get_or_create(role_name=rname, defaults={"description": rdesc})
+
+    # Ensure the single system Admin account always exists (Admin does not self-register)
+    admin_role = Role.objects.get(role_name="Admin")
+    if not User.objects.filter(role=admin_role).exists():
+        User.objects.get_or_create(
+            email=ADMIN_DEFAULT_EMAIL,
+            defaults={
+                "role": admin_role,
+                "full_name": "Hospital Admin",
+                "phone": "9876500000",
+                "password_hash": make_password(ADMIN_DEFAULT_PASSWORD),
+                "account_status": "Active",
+                "email_verified": True,
+            },
+        )
 
     departments = [
         ("Cardiology", "Heart care, ECG, echocardiography & cardiac clinic."),
