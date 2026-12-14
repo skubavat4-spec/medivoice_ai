@@ -14,6 +14,7 @@ from .views import (
     register_view,
     root_view,
     services,
+    staff_register_view,
 )
 from .dashboard_views import admin_dashboard
 from .receptionist_views import receptionist_dashboard
@@ -34,6 +35,7 @@ urlpatterns = [
     path('api/assistant/', assistant_api, name='assistant_api'),
     path('login/', login_view, name='login'),
     path('register/', register_view, name='register'),
+    path('staff-register/<str:token>/', staff_register_view, name='staff_register'),
     path('logout/', logout_view, name='logout'),
     path('dashboard/', admin_dashboard, name='admin_dashboard'),
     path('receptionist/', receptionist_dashboard, name='receptionist_dashboard'),

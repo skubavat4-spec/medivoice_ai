@@ -1,6 +1,6 @@
 {% extends "auth_base.html" %}
 
-{% block title %}Register - MediVoice AI{% endblock %}
+{% block title %}Patient Registration - MediVoice AI{% endblock %}
 
 {% block content %}
 <style>
@@ -51,29 +51,6 @@
     background-color: #f8fafc;
     color: #64748b;
 }
-.role-selector-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-}
-.role-option-card {
-    border: 1.5px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 12px 8px;
-    text-align: center;
-    cursor: pointer;
-    transition: all 0.2s;
-    background: #f8fafc;
-}
-.role-option-card:hover { border-color: #087f8c; }
-.role-option-card.active {
-    border-color: #087f8c;
-    background: #e6f7f5;
-    color: #065b64;
-    box-shadow: 0 4px 12px rgba(8, 127, 140, 0.15);
-}
-.role-option-card i { font-size: 1.25rem; display: block; margin-bottom: 4px; }
-.role-option-card span { font-size: 0.82rem; font-weight: 700; }
 </style>
 
 <div class="auth-bg-wrapper">
@@ -86,22 +63,22 @@
                         <div class="col-lg-4 auth-showcase-panel text-white p-4 p-md-5 d-flex flex-column justify-content-between">
                             <div>
                                 <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill bg-white bg-opacity-25 border border-white border-opacity-25 small fw-bold mb-4">
-                                    <i class="bi bi-shield-check text-info"></i>
-                                    <span>VERIFIED REGISTRATION</span>
+                                    <i class="bi bi-person-heart text-info"></i>
+                                    <span>PATIENT ONBOARDING</span>
                                 </div>
                                 <h2 class="fw-bold mb-3" style="font-size: 1.75rem; line-height: 1.25;">
-                                    Join MediVoice AI Healthcare.
+                                    Your Health, Connected in Seconds.
                                 </h2>
                                 <p class="text-white text-opacity-75 small mb-4" style="line-height: 1.65;">
-                                    Register once to access your personalized workspace. Patients can register directly, while Doctors &amp; Receptionists require an official Hospital Verification Code from Admin to prevent unauthorized access.
+                                    Register once as a patient to access MediVoice AI Voice &amp; Text Assistant, book doctor appointments, and download prescriptions &amp; lab reports.
                                 </p>
                                 <div class="p-3 rounded-4 bg-white bg-opacity-10 border border-white border-opacity-25 small mb-3">
-                                    <div class="fw-bold mb-1"><i class="bi bi-telephone-fill me-1"></i> Phone Validation</div>
+                                    <div class="fw-bold mb-1"><i class="bi bi-telephone-fill me-1"></i> Verified Mobile Number</div>
                                     <span class="text-white text-opacity-75">Exact 10-digit numeric mobile number required.</span>
                                 </div>
                                 <div class="p-3 rounded-4 bg-white bg-opacity-10 border border-white border-opacity-25 small">
-                                    <div class="fw-bold mb-1"><i class="bi bi-shield-lock-fill me-1"></i> Anti-Fraud Staff Guard</div>
-                                    <span class="text-white text-opacity-75">Doctors &amp; Receptionists are verified using Admin-issued staff access codes &amp; medical registration IDs.</span>
+                                    <div class="fw-bold mb-1"><i class="bi bi-shield-lock-fill me-1"></i> Hospital Staff Security</div>
+                                    <span class="text-white text-opacity-75">Doctors &amp; Receptionists are onboarded strictly via private Admin-issued invite links to ensure 100% safety.</span>
                                 </div>
                             </div>
 
@@ -110,11 +87,12 @@
                             </div>
                         </div>
 
-                        <!-- Right Form -->
+                        <!-- Right Form (Patient Only - Zero Role Selector) -->
                         <div class="col-lg-8 p-4 p-md-5 bg-white">
-                            <div class="mb-3">
-                                <h2 class="fw-bold text-dark mb-1">Create Account</h2>
-                                <p class="text-muted small mb-0">Select your role and fill in your details below.</p>
+                            <div class="mb-4">
+                                <span class="badge bg-info bg-opacity-10 text-info px-3 py-1 rounded-pill fw-bold mb-2">PATIENT PORTAL</span>
+                                <h2 class="fw-bold text-dark mb-1">Create Patient Account</h2>
+                                <p class="text-muted small mb-0">Fill in your details below to register as a patient.</p>
                             </div>
 
                             {% if error %}
@@ -128,23 +106,6 @@
 
                             <form method="POST" action="{% url 'register' %}" id="registerForm" onsubmit="return validateRegisterForm()">
                                 {% csrf_token %}
-
-                                <!-- Role Selector (Patient, Doctor, Receptionist only) -->
-                                <div class="mb-3">
-                                    <label class="form-label small fw-bold text-dark mb-2">Register As</label>
-                                    <input type="hidden" name="role_name" id="selectedRoleInput" value="{{ form_data.role_name|default:'Patient' }}">
-                                    <div class="role-selector-grid">
-                                        <div class="role-option-card {% if form_data.role_name|default:'Patient' == 'Patient' %}active{% endif %}" onclick="selectRole('Patient', this)">
-                                            <i class="bi bi-person-fill"></i><span>Patient</span>
-                                        </div>
-                                        <div class="role-option-card {% if form_data.role_name == 'Doctor' %}active{% endif %}" onclick="selectRole('Doctor', this)">
-                                            <i class="bi bi-heart-pulse-fill"></i><span>Doctor</span>
-                                        </div>
-                                        <div class="role-option-card {% if form_data.role_name == 'Receptionist' %}active{% endif %}" onclick="selectRole('Receptionist', this)">
-                                            <i class="bi bi-headset"></i><span>Receptionist</span>
-                                        </div>
-                                    </div>
-                                </div>
 
                                 <div class="row g-3 mb-3">
                                     <div class="col-md-6">
@@ -175,8 +136,7 @@
                                     </div>
                                 </div>
 
-                                <!-- Role-Specific: Patient Fields (No Blood Group) -->
-                                <div id="patientRoleFields" class="row g-3 mb-3">
+                                <div class="row g-3 mb-3">
                                     <div class="col-md-6">
                                         <label class="form-label small fw-bold text-dark mb-1">Gender</label>
                                         <select name="gender" class="form-select">
@@ -189,54 +149,6 @@
                                     <div class="col-md-6">
                                         <label class="form-label small fw-bold text-dark mb-1">Date of Birth</label>
                                         <input type="date" name="date_of_birth" class="form-control">
-                                    </div>
-                                </div>
-
-                                <!-- Role-Specific: Doctor Fields (With Verification Code & License No.) -->
-                                <div id="doctorRoleFields" class="row g-3 mb-3 d-none">
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-dark mb-1">Hospital Doctor Verification Code</label>
-                                        <input type="text" name="staff_invite_code" id="docInviteCode" class="form-control" placeholder="Ask Admin for Doctor Code" disabled>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-dark mb-1">Medical License / Reg. No.</label>
-                                        <input type="text" name="license_number" id="docLicenseInput" class="form-control" placeholder="e.g. MCI-45892">
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-dark mb-1">Department</label>
-                                        <select name="department_id" id="docDeptSelect" class="form-select">
-                                            {% for dept in departments %}
-                                            <option value="{{ dept.department_id }}">{{ dept.department_name }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-dark mb-1">Qualification</label>
-                                        <input type="text" name="qualification" id="docQualInput" class="form-control" placeholder="e.g. MBBS, MD">
-                                    </div>
-                                    <div class="col-md-5">
-                                        <label class="form-label small fw-bold text-dark mb-1">Specialization</label>
-                                        <input type="text" name="specialization" id="docSpecInput" class="form-control" placeholder="e.g. Cardiologist">
-                                    </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label small fw-bold text-dark mb-1">Exp (Yrs)</label>
-                                        <input type="number" name="experience_years" min="0" value="3" class="form-control">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small fw-bold text-dark mb-1">Fee (₹)</label>
-                                        <input type="number" name="consultation_fee" min="0" value="500" class="form-control">
-                                    </div>
-                                </div>
-
-                                <!-- Role-Specific: Receptionist Fields (With Verification Code) -->
-                                <div id="receptionistRoleFields" class="row g-3 mb-3 d-none">
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-dark mb-1">Hospital Receptionist Verification Code</label>
-                                        <input type="text" name="staff_invite_code" id="recInviteCode" class="form-control" placeholder="Ask Admin for Receptionist Code" disabled>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-dark mb-1">Designation</label>
-                                        <input type="text" name="designation" class="form-control" value="Front Desk Coordinator" placeholder="e.g. OPD Coordinator">
                                     </div>
                                 </div>
 
@@ -265,7 +177,7 @@
                                 </div>
 
                                 <button type="submit" class="btn btn-primary-teal w-100 py-2 rounded-3 fs-6 d-flex align-items-center justify-content-center gap-2">
-                                    <span id="registerSubmitText">Register Account</span>
+                                    <span>Create Patient Account</span>
                                     <i class="bi bi-arrow-right"></i>
                                 </button>
                             </form>
@@ -278,31 +190,6 @@
 </div>
 
 <script>
-function selectRole(roleName, el) {
-    document.getElementById('selectedRoleInput').value = roleName;
-    document.querySelectorAll('.role-option-card').forEach(c => c.classList.remove('active'));
-    el.classList.add('active');
-
-    document.getElementById('patientRoleFields').classList.toggle('d-none', roleName !== 'Patient');
-    document.getElementById('doctorRoleFields').classList.toggle('d-none', roleName !== 'Doctor');
-    document.getElementById('receptionistRoleFields').classList.toggle('d-none', roleName !== 'Receptionist');
-
-    const docCode = document.getElementById('docInviteCode');
-    const recCode = document.getElementById('recInviteCode');
-    const docLic = document.getElementById('docLicenseInput');
-
-    docCode.disabled = (roleName !== 'Doctor');
-    docCode.required = (roleName === 'Doctor');
-    docLic.required = (roleName === 'Doctor');
-    document.getElementById('docQualInput').required = (roleName === 'Doctor');
-    document.getElementById('docSpecInput').required = (roleName === 'Doctor');
-
-    recCode.disabled = (roleName !== 'Receptionist');
-    recCode.required = (roleName === 'Receptionist');
-
-    document.getElementById('registerSubmitText').textContent = `Register as ${roleName}`;
-}
-
 function togglePasswordVisibility(fieldId, btn) {
     const field = document.getElementById(fieldId);
     const icon = btn.querySelector('i');
@@ -334,12 +221,5 @@ function validateRegisterForm() {
     alertBox.classList.add('d-none');
     return true;
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-    const initialRole = document.getElementById('selectedRoleInput').value || 'Patient';
-    const card = Array.from(document.querySelectorAll('.role-option-card')).find(c => c.innerText.trim() === initialRole)
-        || document.querySelector('.role-option-card');
-    if (card) selectRole(card.innerText.trim(), card);
-});
 </script>
 {% endblock %}

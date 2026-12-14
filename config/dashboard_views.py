@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.hashers import make_password
+from django.core import signing
 from django.db.models import Avg, Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -294,6 +295,29 @@ def admin_dashboard(request):
                 _log_audit(admin_user, "UPDATE", "HospitalSetting", setting.setting_id, "Updated hospital configuration settings", request)
                 messages.success(request, "Hospital settings updated successfully.")
 
+            elif action == "generate_staff_invite":
+                inv_role = request.POST.get("invite_role", "Doctor")
+                inv_email = (request.POST.get("invite_email") or "").strip().lower()
+                inv_dept = request.POST.get("department_id")
+                if inv_role not in ("Doctor", "Receptionist") or not inv_email:
+                    messages.error(request, "Please enter a valid staff email address.")
+                elif User.objects.filter(email__iexact=inv_email).exists():
+                    messages.error(request, f"Email {inv_email} is already registered.")
+                else:
+                    payload = {"role": inv_role, "email": inv_email}
+                    if inv_role == "Doctor" and inv_dept:
+                        payload["dept_id"] = int(inv_dept)
+                    token = signing.dumps(payload, salt="medivoice-staff-invite-v1")
+                    invite_link = request.build_absolute_uri(reverse("root")) + f"?invite={token}"
+                    request.session["last_staff_invite"] = {
+                        "role": inv_role,
+                        "email": inv_email,
+                        "link": invite_link,
+                        "internal_path": reverse("staff_register", args=[token]),
+                    }
+                    _log_audit(admin_user, "STAFF_INVITE_CREATED", "User", None, f"Generated verified {inv_role} invite link for {inv_email}", request)
+                    messages.success(request, f"Verified {inv_role} Invite Link generated for {inv_email}! Share it below.")
+
             elif action == "update_admin_profile":
                 if admin_user:
                     admin_user.full_name = request.POST.get("full_name", admin_user.full_name).strip()
@@ -575,8 +599,11 @@ def admin_dashboard(request):
             ],
         }
 
+    last_staff_invite = request.session.pop("last_staff_invite", None)
+
     context = {
         "admin_user": admin_user,
+        "last_staff_invite": last_staff_invite,
         "active_tab": active_tab,
         "appointments": appointments,
         "patients": patients,

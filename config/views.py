@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.hashers import check_password, make_password
+from django.core import signing
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -12,11 +13,7 @@ from django.utils import timezone
 from accounts.models import DoctorProfile, PatientProfile, ReceptionistProfile, Role, User
 from appointments.models import Appointment
 from assistant.models import AssistantMessage, AssistantSession, IntentCategory
-from config.lookups import (
-    DOCTOR_INVITE_CODE,
-    RECEPTIONIST_INVITE_CODE,
-    ensure_core_lookups,
-)
+from config.lookups import ensure_core_lookups
 from config.pdf_utils import generate_medical_pdf
 from hospital.models import Department, HospitalFAQ, HospitalSetting
 from notifications.models import Notification
@@ -48,11 +45,18 @@ def _require_patient_user(request):
     return user, None
 
 
+STAFF_INVITE_SALT = "medivoice-staff-invite-v1"
+
+
 def root_view(request):
-    return render(request, "spa_shell.html")
+    invite_token = (request.GET.get("invite") or "").strip()
+    return render(request, "spa_shell.html", {"invite_token": invite_token})
 
 
 def app_entry_view(request):
+    invite_token = (request.GET.get("invite") or "").strip()
+    if invite_token:
+        return redirect("staff_register", token=invite_token)
     uid = request.session.get("app_user_id")
     role = request.session.get("app_user_role")
     if uid and role:
@@ -98,40 +102,26 @@ def login_view(request):
 
 
 def register_view(request):
+    """Public registration is strictly for Patients only (prevents staff role spoofing)."""
     ensure_core_lookups()
     if request.session.get("app_user_id") and request.session.get("app_user_role"):
         return _redirect_by_role(request.session.get("app_user_role"))
 
-    departments = Department.objects.filter(status="Active").order_by("department_name")
     error = ""
     form_data = {}
 
     if request.method == "POST":
-        role_name = (request.POST.get("role_name") or "Patient").strip()
         full_name = (request.POST.get("full_name") or "").strip()
         phone = (request.POST.get("phone") or "").strip()
         email = (request.POST.get("email") or "").strip().lower()
         password = request.POST.get("password") or ""
         confirm_password = request.POST.get("confirm_password") or ""
-        form_data = {
-            "role_name": role_name,
-            "full_name": full_name,
-            "phone": phone,
-            "email": email,
-        }
+        form_data = {"full_name": full_name, "phone": phone, "email": email}
 
-        if role_name not in ("Patient", "Doctor", "Receptionist"):
-            error = "Self-registration is only available for Patient, Doctor, and Receptionist."
-        elif not full_name:
+        if not full_name:
             error = "Full name is required."
         elif not re.fullmatch(r"\d{10}", phone):
             error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
-        elif role_name == "Doctor" and (request.POST.get("staff_invite_code") or "").strip() != DOCTOR_INVITE_CODE:
-            error = "Invalid Hospital Doctor Verification Code. Please obtain the official code from Hospital Admin."
-        elif role_name == "Doctor" and not (request.POST.get("license_number") or "").strip():
-            error = "Medical Registration / License Number is required for Doctor verification."
-        elif role_name == "Receptionist" and (request.POST.get("staff_invite_code") or "").strip() != RECEPTIONIST_INVITE_CODE:
-            error = "Invalid Hospital Receptionist Verification Code. Please obtain the official code from Hospital Admin."
         elif len(password) < 8:
             error = "Password must be at least 8 characters long."
         elif password != confirm_password:
@@ -141,7 +131,7 @@ def register_view(request):
         elif User.objects.filter(phone=phone).exists():
             error = "An account with this 10-digit phone number already exists."
         else:
-            role_obj = get_object_or_404(Role, role_name=role_name)
+            role_obj = get_object_or_404(Role, role_name="Patient")
             user = User.objects.create(
                 role=role_obj,
                 full_name=full_name,
@@ -151,20 +141,79 @@ def register_view(request):
                 account_status="Active",
                 email_verified=True,
             )
+            PatientProfile.objects.create(
+                user=user,
+                patient_code=f"PAT-{1000 + user.user_id}",
+                gender=(request.POST.get("gender") or "").strip() or None,
+                date_of_birth=request.POST.get("date_of_birth") or None,
+            )
+            messages.success(request, "Patient registration successful! Please login to continue.")
+            return redirect("login")
 
-            if role_name == "Patient":
-                PatientProfile.objects.create(
-                    user=user,
-                    patient_code=f"PAT-{1000 + user.user_id}",
-                    gender=(request.POST.get("gender") or "").strip() or None,
-                    date_of_birth=request.POST.get("date_of_birth") or None,
-                )
-            elif role_name == "Doctor":
-                dept = get_object_or_404(Department, department_id=request.POST.get("department_id"))
+    return render(request, "register.html", {"error": error, "form_data": form_data})
+
+
+def staff_register_view(request, token):
+    """Tamper-proof, email-locked invite registration for Doctors & Receptionists."""
+    ensure_core_lookups()
+    try:
+        payload = signing.loads(token, salt=STAFF_INVITE_SALT, max_age=60 * 60 * 24 * 7)
+        invite_role = payload.get("role")
+        invite_email = (payload.get("email") or "").strip().lower()
+        dept_id = payload.get("dept_id")
+        if invite_role not in ("Doctor", "Receptionist") or not invite_email:
+            raise ValueError("Invalid payload")
+    except Exception:
+        return render(request, "staff_register.html", {"invalid_reason": "Invalid or Expired Staff Invite Link", "invite_role": "Staff"})
+
+    if User.objects.filter(email__iexact=invite_email).exists():
+        return render(request, "staff_register.html", {"invalid_reason": "This invite link has already been used. Please login with your email.", "invite_role": invite_role})
+
+    invite_dept = Department.objects.filter(department_id=dept_id).first() if invite_role == "Doctor" else None
+    if invite_role == "Doctor" and not invite_dept:
+        invite_dept = Department.objects.filter(status="Active").first()
+
+    error = ""
+    form_data = {}
+
+    if request.method == "POST":
+        full_name = (request.POST.get("full_name") or "").strip()
+        phone = (request.POST.get("phone") or "").strip()
+        password = request.POST.get("password") or ""
+        confirm_password = request.POST.get("confirm_password") or ""
+        form_data = {"full_name": full_name, "phone": phone}
+
+        if not full_name:
+            error = "Full name is required."
+        elif not re.fullmatch(r"\d{10}", phone):
+            error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
+        elif invite_role == "Doctor" and not (request.POST.get("license_number") or "").strip():
+            error = "Medical Registration / License Number is required."
+        elif len(password) < 8:
+            error = "Password must be at least 8 characters long."
+        elif password != confirm_password:
+            error = "Passwords do not match."
+        elif User.objects.filter(phone=phone).exists():
+            error = "An account with this 10-digit phone number already exists."
+        else:
+            # Clear any prior admin/test session so new staff can log in cleanly
+            request.session.flush()
+            role_obj = get_object_or_404(Role, role_name=invite_role)
+            user = User.objects.create(
+                role=role_obj,
+                full_name=full_name,
+                email=invite_email,
+                phone=phone,
+                password_hash=make_password(password),
+                account_status="Active",
+                email_verified=True,
+            )
+
+            if invite_role == "Doctor":
                 lic_no = (request.POST.get("license_number") or "").strip()
                 doc_prof = DoctorProfile.objects.create(
                     user=user,
-                    department=dept,
+                    department=invite_dept,
                     doctor_code=f"DOC-{100 + user.user_id}",
                     qualification=(request.POST.get("qualification") or "MBBS, MD").strip(),
                     specialization=(request.POST.get("specialization") or "Consultant").strip(),
@@ -176,22 +225,22 @@ def register_view(request):
                 if admin_u:
                     Notification.objects.create(
                         user=admin_u,
-                        notification_type="New Doctor Registered",
-                        title=f"Verified Doctor Joined: {full_name}",
-                        message=f"Dr. {full_name} ({dept.department_name}, License: {lic_no}) registered with verified staff code.",
+                        notification_type="Doctor Registered",
+                        title=f"Doctor Onboarded: {full_name}",
+                        message=f"{full_name} ({invite_dept.department_name}, License: {lic_no}) completed verified registration.",
                         channel="InApp",
                         delivery_status="Sent",
                         sent_at=timezone.now(),
                     )
                 AuditLog.objects.create(
                     user=user,
-                    action_type="DOCTOR_REGISTERED",
+                    action_type="DOCTOR_ONBOARDED",
                     entity_name="DoctorProfile",
                     entity_id=doc_prof.doctor_id,
-                    description=f"Verified Doctor {full_name} registered (License: {lic_no})",
+                    description=f"Doctor {full_name} onboarded via Admin invite (License: {lic_no})",
                     ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
                 )
-            elif role_name == "Receptionist":
+            else:
                 rec_prof = ReceptionistProfile.objects.create(
                     user=user,
                     employee_code=f"REC-{200 + user.user_id}",
@@ -202,29 +251,35 @@ def register_view(request):
                 if admin_u:
                     Notification.objects.create(
                         user=admin_u,
-                        notification_type="New Receptionist Registered",
-                        title=f"Verified Receptionist Joined: {full_name}",
-                        message=f"{full_name} ({rec_prof.employee_code}) registered with verified staff code.",
+                        notification_type="Receptionist Registered",
+                        title=f"Receptionist Onboarded: {full_name}",
+                        message=f"{full_name} ({rec_prof.employee_code}) completed verified registration.",
                         channel="InApp",
                         delivery_status="Sent",
                         sent_at=timezone.now(),
                     )
                 AuditLog.objects.create(
                     user=user,
-                    action_type="RECEPTIONIST_REGISTERED",
+                    action_type="RECEPTIONIST_ONBOARDED",
                     entity_name="ReceptionistProfile",
                     entity_id=rec_prof.receptionist_id,
-                    description=f"Verified Receptionist {full_name} registered",
+                    description=f"Receptionist {full_name} onboarded via Admin invite",
                     ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
                 )
 
-            messages.success(request, f"{role_name} registration successful! Please login to continue.")
+            messages.success(request, f"{invite_role} registration completed! Please login with {invite_email}.")
             return redirect("login")
 
     return render(
         request,
-        "register.html",
-        {"error": error, "departments": departments, "form_data": form_data},
+        "staff_register.html",
+        {
+            "invite_role": invite_role,
+            "invite_email": invite_email,
+            "invite_dept": invite_dept,
+            "error": error,
+            "form_data": form_data,
+        },
     )
 
 
