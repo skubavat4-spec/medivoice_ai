@@ -5,7 +5,7 @@ from assistant.models import IntentCategory
 from hospital.models import Department
 from patientcare.models import HealthReportType
 
-ADMIN_DEFAULT_EMAIL = "skubavat4@gmail.com"
+ADMIN_DEFAULT_EMAIL = "pythonproject620@gmail.com"
 ADMIN_DEFAULT_PASSWORD = "MediVoice@2026"
 
 
