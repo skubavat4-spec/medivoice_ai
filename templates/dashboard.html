@@ -1030,13 +1030,22 @@
                                     <span class="status-pill {% if d.user.account_status == 'Active' %}status-active{% else %}status-inactive{% endif %}">
                                         {{ d.user.account_status }}
                                     </span>
+                                    {% if not d.user.email_verified %}
+                                    <span class="badge bg-warning text-dark d-block mt-1">Email Unverified</span>
+                                    {% endif %}
                                 </td>
                                 <td>
-                                    <div class="d-flex gap-1">
+                                    <div class="d-flex flex-wrap gap-1">
                                         <button class="btn btn-sm btn-outline-primary rounded-3"
                                             onclick="openEditDoctorModal('{{ d.doctor_id }}', '{{ d.user.full_name|escapejs }}', '{{ d.user.phone|escapejs }}', '{{ d.department.department_id }}', '{{ d.qualification|escapejs }}', '{{ d.specialization|escapejs }}', '{{ d.experience_years }}', '{{ d.consultation_fee|default:500 }}', '{{ d.user.account_status }}', '{{ d.bio|default:''|escapejs }}')">
                                             <i class="bi bi-pencil-square"></i> Edit
                                         </button>
+                                        {% if not d.user.email_verified %}
+                                        <button type="button" class="btn btn-sm btn-warning rounded-3 fw-semibold"
+                                            onclick="openVerifyStaffOtpModal('{{ d.user.user_id }}', '{{ d.user.full_name|escapejs }}', '{{ d.user.email|escapejs }}', 'doctors')">
+                                            <i class="bi bi-shield-lock"></i> Verify OTP
+                                        </button>
+                                        {% endif %}
                                         <form method="POST" class="d-inline">
                                             {% csrf_token %}
                                             <input type="hidden" name="action" value="toggle_doctor_status">
@@ -1104,13 +1113,22 @@
                                     <span class="status-pill {% if r.user.account_status == 'Active' %}status-active{% else %}status-inactive{% endif %}">
                                         {{ r.user.account_status }}
                                     </span>
+                                    {% if not r.user.email_verified %}
+                                    <span class="badge bg-warning text-dark d-block mt-1">Email Unverified</span>
+                                    {% endif %}
                                 </td>
                                 <td>
-                                    <div class="d-flex gap-1">
+                                    <div class="d-flex flex-wrap gap-1">
                                         <button class="btn btn-sm btn-outline-primary rounded-3"
                                             onclick="openEditReceptionistModal('{{ r.receptionist_id }}', '{{ r.user.full_name|escapejs }}', '{{ r.user.phone|escapejs }}', '{{ r.designation|default:''|escapejs }}', '{{ r.joining_date|date:'Y-m-d' }}', '{{ r.user.account_status }}')">
                                             <i class="bi bi-pencil-square"></i> Edit
                                         </button>
+                                        {% if not r.user.email_verified %}
+                                        <button type="button" class="btn btn-sm btn-warning rounded-3 fw-semibold"
+                                            onclick="openVerifyStaffOtpModal('{{ r.user.user_id }}', '{{ r.user.full_name|escapejs }}', '{{ r.user.email|escapejs }}', 'receptionists')">
+                                            <i class="bi bi-shield-lock"></i> Verify OTP
+                                        </button>
+                                        {% endif %}
                                         <form method="POST" class="d-inline">
                                             {% csrf_token %}
                                             <input type="hidden" name="action" value="toggle_receptionist_status">
@@ -1587,14 +1605,26 @@
                                 <input type="text" name="full_name" class="form-control" value="{{ admin_user.full_name|default:'' }}" required>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label small fw-bold">Email Address</label>
-                                <input type="email" name="email" class="form-control" value="{{ admin_user.email|default:'' }}" required>
+                                <label class="form-label small fw-bold">Verified Email Address</label>
+                                <input type="email" class="form-control bg-light" value="{{ admin_user.email|default:'' }}" readonly>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small fw-bold">Phone</label>
                                 <input type="text" name="phone" class="form-control" value="{{ admin_user.phone|default:'' }}" required>
                             </div>
                             <button type="submit" class="btn btn-outline-primary rounded-3 w-100 fw-semibold">Update Profile</button>
+                        </form>
+
+                        <hr class="my-3">
+                        <h6 class="fw-bold small mb-2"><i class="bi bi-envelope-check text-success me-1"></i>Change Admin Email (OTP Verified)</h6>
+                        <form method="POST" action="{% url 'request_change_email' %}" class="row g-2">
+                            {% csrf_token %}
+                            <div class="col-8">
+                                <input type="email" name="new_email" class="form-control form-control-sm" placeholder="New admin email..." required>
+                            </div>
+                            <div class="col-4">
+                                <button type="submit" class="btn btn-sm btn-teal w-100 rounded-3">Send OTP</button>
+                            </div>
                         </form>
                     </div>
 
@@ -1931,6 +1961,41 @@
                     <button type="submit" class="btn btn-teal">Save Changes</button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<!-- Verify Staff Account OTP Modal -->
+<div class="modal fade" id="verifyStaffOtpModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold"><i class="bi bi-shield-lock text-warning me-2"></i>Verify Staff Account OTP</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3">
+                    Staff: <strong id="verifyStaffName"></strong> (<span id="verifyStaffEmail"></span>)
+                </p>
+                <form method="POST" class="mb-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="verify_staff_otp">
+                    <input type="hidden" name="staff_user_id" id="verifyStaffUserId">
+                    <input type="hidden" name="redirect_tab" id="verifyStaffTab" value="doctors">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">6-Digit Staff Verification OTP</label>
+                        <input type="text" name="otp" class="form-control text-center fw-bold" maxlength="6" minlength="6" pattern="[0-9]{6}" placeholder="------" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,6);" required>
+                    </div>
+                    <button type="submit" class="btn btn-teal w-100 rounded-3 fw-bold">Verify &amp; Activate Staff</button>
+                </form>
+                <form method="POST" class="text-center">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="resend_staff_otp">
+                    <input type="hidden" name="staff_user_id" id="resendStaffUserId">
+                    <input type="hidden" name="redirect_tab" id="resendStaffTab" value="doctors">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary rounded-3">Resend Staff Verification OTP</button>
+                </form>
+            </div>
         </div>
     </div>
 </div>
@@ -2575,6 +2640,16 @@
             },
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
         }));
+    }
+
+    function openVerifyStaffOtpModal(uid, name, email, tab) {
+        document.getElementById("verifyStaffUserId").value = uid;
+        document.getElementById("resendStaffUserId").value = uid;
+        document.getElementById("verifyStaffName").textContent = name;
+        document.getElementById("verifyStaffEmail").textContent = email;
+        document.getElementById("verifyStaffTab").value = tab;
+        document.getElementById("resendStaffTab").value = tab;
+        new bootstrap.Modal(document.getElementById("verifyStaffOtpModal")).show();
     }
 
     document.addEventListener("DOMContentLoaded", () => {

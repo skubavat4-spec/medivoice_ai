@@ -1,0 +1,105 @@
+{% extends "auth_base.html" %}
+
+{% block title %}Verify OTP - MediVoice AI{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6 col-xl-5">
+            <div class="card border-0 shadow-lg rounded-4 overflow-hidden bg-white">
+                <div class="p-4 text-white text-center" style="background: linear-gradient(135deg, #087f8c, #183153);">
+                    <div class="rounded-circle bg-white bg-opacity-25 d-inline-flex align-items-center justify-content-center mb-2" style="width:54px;height:54px;">
+                        <i class="bi bi-shield-lock-fill fs-3 text-info"></i>
+                    </div>
+                    <h4 class="fw-bold mb-1">{{ purpose_label }}</h4>
+                    <small class="text-white text-opacity-75">6-digit verification code sent to <strong>{{ target_email }}</strong></small>
+                </div>
+
+                <div class="p-4 p-md-5">
+                    {% if messages %}
+                        {% for msg in messages %}
+                        <div class="alert alert-{% if msg.tags == 'error' %}danger{% else %}{{ msg.tags|default:'info' }}{% endif %} rounded-3 p-3 mb-3 small fw-semibold">
+                            {{ msg }}
+                        </div>
+                        {% endfor %}
+                    {% endif %}
+
+                    {% if error %}
+                    <div class="alert alert-danger rounded-3 p-3 mb-3 small fw-semibold">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ error }}
+                    </div>
+                    {% endif %}
+
+                    {% if dev_otp_preview %}
+                    <div class="alert alert-warning border border-warning rounded-3 p-3 mb-3 small">
+                        <div class="fw-bold"><i class="bi bi-envelope-paper me-1"></i>Email Preview (SMTP App Password not configured yet)</div>
+                        <div>Your 6-digit OTP is: <strong class="fs-5 text-dark letter-spacing-1">{{ dev_otp_preview }}</strong></div>
+                    </div>
+                    {% endif %}
+
+                    <form method="POST" action="{% url 'verify_otp' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="verify">
+
+                        <div class="mb-3">
+                            <label for="id_otp" class="form-label small fw-bold text-dark">Enter 6-Digit OTP</label>
+                            <input type="text" id="id_otp" name="otp" class="form-control form-control-lg text-center fw-bold"
+                                style="letter-spacing: 0.45em; font-size: 1.4rem;"
+                                inputmode="numeric" maxlength="6" minlength="6" pattern="[0-9]{6}" placeholder="------"
+                                oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,6);" required autofocus>
+                            <small class="text-muted d-block mt-1">Valid for 10 minutes • Max 5 wrong attempts allowed</small>
+                        </div>
+
+                        {% if purpose == 'forgot_password' %}
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-dark">New Password</label>
+                            <input type="password" name="new_password" minlength="8" class="form-control" placeholder="Min. 8 characters" required>
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label small fw-bold text-dark">Confirm New Password</label>
+                            <input type="password" name="confirm_password" minlength="8" class="form-control" placeholder="Repeat new password" required>
+                        </div>
+                        {% endif %}
+
+                        <button type="submit" class="btn w-100 py-2 rounded-3 fw-bold text-white mb-3" style="background:#087f8c;">
+                            {% if purpose == 'forgot_password' %}Verify OTP &amp; Reset Password{% else %}Verify OTP &amp; Continue{% endif %}
+                        </button>
+                    </form>
+
+                    <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                        <form method="POST" action="{% url 'verify_otp' %}" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="resend">
+                            <button type="submit" id="resendOtpBtn" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" {% if cooldown_remaining > 0 %}disabled{% endif %}>
+                                <i class="bi bi-arrow-clockwise me-1"></i>
+                                <span id="resendBtnText">
+                                    {% if cooldown_remaining > 0 %}Resend OTP ({{ cooldown_remaining }}s){% else %}Resend OTP{% endif %}
+                                </span>
+                            </button>
+                        </form>
+                        <a href="{% url 'cancel_otp' %}" class="small text-muted text-decoration-none fw-semibold">Back / Cancel</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let cooldown = {{ cooldown_remaining|default:0 }};
+if (cooldown > 0) {
+    const btn = document.getElementById('resendOtpBtn');
+    const txt = document.getElementById('resendBtnText');
+    const timer = setInterval(() => {
+        cooldown -= 1;
+        if (cooldown <= 0) {
+            clearInterval(timer);
+            btn.disabled = false;
+            txt.textContent = 'Resend OTP';
+        } else {
+            txt.textContent = `Resend OTP (${cooldown}s)`;
+        }
+    }, 1000);
+}
+</script>
+{% endblock %}

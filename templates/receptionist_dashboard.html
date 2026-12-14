@@ -389,7 +389,7 @@
                 </div>
                 <div class="d-none d-xl-block lh-sm">
                     <div class="fw-bold" style="font-size:0.84rem;">{{ recep_user.full_name|default:"Receptionist" }}</div>
-                    <small class="text-muted" style="font-size:0.72rem;">{{ recep_profile.employee_code|default:"REC-201" }} • Active Shift</small>
+                    <small class="text-muted" style="font-size:0.72rem;">{{ recep_profile.employee_code|default:"REC-201" }} • <a href="#" class="text-decoration-none fw-semibold" data-bs-toggle="modal" data-bs-target="#recepChangeEmailModal">Change Email</a></small>
                 </div>
             </div>
         </div>
@@ -1099,6 +1099,30 @@
                     <i class="bi bi-calendar-plus me-1"></i> Book New Appointment
                 </button>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Receptionist Change Email OTP Modal -->
+<div class="modal fade" id="recepChangeEmailModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold"><i class="bi bi-envelope-check text-primary me-2"></i>Change Verified Email (OTP)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'request_change_email' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">Current email: <strong>{{ recep_user.email }}</strong></p>
+                    <label class="form-label small fw-bold">New Email Address</label>
+                    <input type="email" name="new_email" class="form-control" placeholder="receptionist.new@medivoice.ai" required>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-desk">Send Verification OTP</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

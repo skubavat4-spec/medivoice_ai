@@ -689,6 +689,18 @@
                 </div>
                 <div class="col-lg-5">
                     <div class="doc-card p-4 mb-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h5 class="fw-bold mb-0">Change Verified Email</h5>
+                            <span class="badge bg-success-subtle text-success rounded-pill px-3">Verified</span>
+                        </div>
+                        <small class="text-muted d-block mb-3">Current: <strong>{{ doc_user.email }}</strong></small>
+                        <form method="POST" action="{% url 'request_change_email' %}">
+                            {% csrf_token %}
+                            <div class="mb-3"><label class="form-label small fw-bold">New Email Address</label><input type="email" name="new_email" class="form-control" placeholder="doctor.new@medivoice.ai" required></div>
+                            <button class="btn btn-outline-teal w-100 rounded-3 fw-semibold" style="border-color:#087f8c;color:#087f8c;">Send OTP to New Email</button>
+                        </form>
+                    </div>
+                    <div class="doc-card p-4 mb-4">
                         <h5 class="fw-bold mb-3">Change Password</h5>
                         <form method="POST">
                             {% csrf_token %}<input type="hidden" name="action" value="change_password"><input type="hidden" name="redirect_tab" value="settings">

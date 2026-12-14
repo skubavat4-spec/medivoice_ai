@@ -13,6 +13,11 @@ class PasswordResetToken(models.Model):
     )
 
     token_hash = models.CharField(max_length=255)
+    purpose = models.CharField(max_length=30, default="forgot_password")
+    target_email = models.CharField(max_length=150, null=True, blank=True)
+    attempt_count = models.SmallIntegerField(default=0)
+    is_blocked = models.BooleanField(default=False)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField()
     is_used = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -21,7 +26,7 @@ class PasswordResetToken(models.Model):
         db_table = "password_reset_tokens"
 
     def __str__(self):
-        return f"ResetToken {self.reset_id}"
+        return f"OTP/Reset {self.reset_id} ({self.purpose})"
 
 
 # TABLE 24: user_sessions

@@ -5,10 +5,8 @@ from assistant.models import IntentCategory
 from hospital.models import Department
 from patientcare.models import HealthReportType
 
-ADMIN_DEFAULT_EMAIL = "admin@medivoice.ai"
+ADMIN_DEFAULT_EMAIL = "skubavat4@gmail.com"
 ADMIN_DEFAULT_PASSWORD = "MediVoice@2026"
-DOCTOR_INVITE_CODE = "MV-DOC-2026"
-RECEPTIONIST_INVITE_CODE = "MV-REC-2026"
 
 
 def ensure_core_lookups():
@@ -22,7 +20,7 @@ def ensure_core_lookups():
     for rname, rdesc in roles:
         Role.objects.get_or_create(role_name=rname, defaults={"description": rdesc})
 
-    # Ensure the single system Admin account always exists (Admin does not self-register)
+    # Ensure the single system Admin account exists (requires Initial Admin OTP verification on first login)
     admin_role = Role.objects.get(role_name="Admin")
     if not User.objects.filter(role=admin_role).exists():
         User.objects.get_or_create(
@@ -33,7 +31,7 @@ def ensure_core_lookups():
                 "phone": "9876500000",
                 "password_hash": make_password(ADMIN_DEFAULT_PASSWORD),
                 "account_status": "Active",
-                "email_verified": True,
+                "email_verified": False,
             },
         )
 

@@ -3,6 +3,7 @@ import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.hashers import make_password
 from django.core import signing
@@ -21,6 +22,7 @@ from accounts.models import (
 from appointments.models import Appointment, AppointmentStatusHistory
 from assistant.models import AssistantMessage, AssistantSession, IntentCategory
 from config.lookups import ensure_core_lookups
+from config.otp_service import issue_otp, verify_otp
 from hospital.models import Department, DoctorAvailability, HospitalFAQ, HospitalSetting
 from notifications.models import Feedback, Notification
 from patientcare.models import FollowUp, HealthReport, HealthReportType, PatientVisit
@@ -89,14 +91,18 @@ def admin_dashboard(request):
                 fee = Decimal(request.POST.get("consultation_fee") or "500")
                 bio = request.POST.get("bio", "").strip()
 
+                if User.objects.filter(email__iexact=email).exists():
+                    messages.error(request, f"A user with email {email} already exists.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=doctors")
+
                 user = User.objects.create(
                     role=role_doc,
                     full_name=full_name,
                     email=email,
                     phone=phone,
                     password_hash=make_password("Doctor@2026"),
-                    account_status="Active",
-                    email_verified=True,
+                    account_status="Inactive",
+                    email_verified=False,
                 )
                 doc_code = f"DOC-{100 + DoctorProfile.objects.count() + 1}"
                 doc = DoctorProfile.objects.create(
@@ -117,8 +123,10 @@ def admin_dashboard(request):
                     slot_duration_minutes=20,
                     status="Available",
                 )
-                _log_audit(admin_user, "CREATE", "DoctorProfile", doc.doctor_id, f"Added doctor {full_name} ({doc_code})", request)
-                messages.success(request, f"{full_name} ({doc_code}) added successfully.")
+                sent, _, dev_code = issue_otp(user, "staff_verify", recipient_email=email, request=request)
+                _log_audit(admin_user, "CREATE", "DoctorProfile", doc.doctor_id, f"Added doctor {full_name} ({doc_code}) pending OTP verification", request)
+                preview_note = f" (Preview OTP: {dev_code})" if (not settings.EMAIL_HOST_PASSWORD and dev_code) else ""
+                messages.success(request, f"{full_name} ({doc_code}) added! Verification OTP sent to {email}{preview_note}.")
 
             elif action == "edit_doctor":
                 doc = get_object_or_404(DoctorProfile, doctor_id=request.POST.get("doctor_id"))
@@ -152,14 +160,18 @@ def admin_dashboard(request):
                 designation = request.POST.get("designation", "Front Desk Coordinator").strip()
                 joining_date = request.POST.get("joining_date") or str(date.today())
 
+                if User.objects.filter(email__iexact=email).exists():
+                    messages.error(request, f"A user with email {email} already exists.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=receptionists")
+
                 user = User.objects.create(
                     role=role_rec,
                     full_name=full_name,
                     email=email,
                     phone=phone,
                     password_hash=make_password("Staff@2026"),
-                    account_status="Active",
-                    email_verified=True,
+                    account_status="Inactive",
+                    email_verified=False,
                 )
                 emp_code = f"REC-{200 + ReceptionistProfile.objects.count() + 1}"
                 rec = ReceptionistProfile.objects.create(
@@ -168,8 +180,34 @@ def admin_dashboard(request):
                     joining_date=joining_date,
                     designation=designation,
                 )
-                _log_audit(admin_user, "CREATE", "ReceptionistProfile", rec.receptionist_id, f"Added receptionist {full_name} ({emp_code})", request)
-                messages.success(request, f"Receptionist {full_name} ({emp_code}) added.")
+                sent, _, dev_code = issue_otp(user, "staff_verify", recipient_email=email, request=request)
+                _log_audit(admin_user, "CREATE", "ReceptionistProfile", rec.receptionist_id, f"Added receptionist {full_name} ({emp_code}) pending OTP verification", request)
+                preview_note = f" (Preview OTP: {dev_code})" if (not settings.EMAIL_HOST_PASSWORD and dev_code) else ""
+                messages.success(request, f"Receptionist {full_name} ({emp_code}) added! Verification OTP sent to {email}{preview_note}.")
+
+            elif action == "verify_staff_otp":
+                staff_user = get_object_or_404(User, user_id=request.POST.get("staff_user_id"))
+                entered_otp = (request.POST.get("otp") or "").strip()
+                ok, msg, _ = verify_otp(staff_user, "staff_verify", entered_otp, request=request)
+                if ok:
+                    staff_user.email_verified = True
+                    staff_user.account_status = "Active"
+                    staff_user.save(update_fields=["email_verified", "account_status", "updated_at"])
+                    _log_audit(admin_user, "STAFF_OTP_VERIFIED", "User", staff_user.user_id, f"Verified staff OTP for {staff_user.email}", request)
+                    messages.success(request, f"{staff_user.full_name} ({staff_user.email}) is now verified and Active!")
+                else:
+                    messages.error(request, msg)
+
+            elif action == "resend_staff_otp":
+                staff_user = get_object_or_404(User, user_id=request.POST.get("staff_user_id"))
+                sent, remaining, dev_code = issue_otp(
+                    staff_user, "staff_verify", recipient_email=staff_user.email, enforce_cooldown=True, request=request
+                )
+                if sent:
+                    preview_note = f" (Preview OTP: {dev_code})" if (not settings.EMAIL_HOST_PASSWORD and dev_code) else ""
+                    messages.success(request, f"New staff OTP sent to {staff_user.email}{preview_note}.")
+                else:
+                    messages.error(request, f"Please wait {remaining}s before resending OTP to {staff_user.email}.")
 
             elif action == "edit_receptionist":
                 rec = get_object_or_404(ReceptionistProfile, receptionist_id=request.POST.get("receptionist_id"))
@@ -322,9 +360,8 @@ def admin_dashboard(request):
                 if admin_user:
                     admin_user.full_name = request.POST.get("full_name", admin_user.full_name).strip()
                     admin_user.phone = request.POST.get("phone", admin_user.phone).strip()
-                    admin_user.email = request.POST.get("email", admin_user.email).strip()
                     admin_user.save()
-                    messages.success(request, "Admin profile updated.")
+                    messages.success(request, "Admin profile updated. Use Change Verified Email to update your email via OTP.")
 
         except Exception as exc:
             messages.error(request, f"Action failed: {exc}")

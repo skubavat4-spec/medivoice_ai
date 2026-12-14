@@ -13,12 +13,34 @@ from django.utils import timezone
 from accounts.models import DoctorProfile, PatientProfile, ReceptionistProfile, Role, User
 from appointments.models import Appointment
 from assistant.models import AssistantMessage, AssistantSession, IntentCategory
+from django.conf import settings
 from config.lookups import ensure_core_lookups
+from config.otp_service import PURPOSE_LABELS, get_resend_cooldown_remaining, issue_otp, verify_otp
 from config.pdf_utils import generate_medical_pdf
 from hospital.models import Department, HospitalFAQ, HospitalSetting
 from notifications.models import Notification
 from patientcare.models import FollowUp, HealthReport, PatientVisit
 from security.models import AuditLog, UserSession
+
+
+def _start_otp_flow(request, target_user, purpose, recipient_email=None, next_step="login", enforce_cooldown=False):
+    email_to = recipient_email or target_user.email
+    sent, cooldown_remaining, raw_code = issue_otp(
+        target_user,
+        purpose,
+        recipient_email=email_to,
+        enforce_cooldown=enforce_cooldown,
+        request=request,
+    )
+    request.session["pending_otp_user_id"] = target_user.user_id
+    request.session["pending_otp_purpose"] = purpose
+    request.session["pending_otp_email"] = email_to
+    request.session["pending_otp_next"] = next_step
+    if not settings.EMAIL_HOST_PASSWORD and raw_code:
+        request.session["pending_otp_dev_code"] = raw_code
+    elif sent:
+        request.session.pop("pending_otp_dev_code", None)
+    return sent, cooldown_remaining
 
 
 def _redirect_by_role(role_name):
@@ -79,24 +101,23 @@ def login_view(request):
             error = "Account not found. Please register first before logging in."
         elif not check_password(password, app_user.password_hash):
             error = "Incorrect password. Please try again."
+        elif app_user.account_status == "Blocked":
+            error = "Account is Blocked. Please contact hospital administrator."
+        elif not app_user.email_verified:
+            if app_user.role.role_name == "Admin":
+                purpose = "admin_setup"
+            elif app_user.role.role_name == "Patient":
+                purpose = "register_verify"
+            else:
+                purpose = "staff_verify"
+            _start_otp_flow(request, app_user, purpose, next_step="login")
+            messages.info(request, f"Please verify your email with the 6-digit OTP sent to {app_user.email}.")
+            return redirect("verify_otp")
         elif app_user.account_status != "Active":
             error = f"Account is {app_user.account_status}. Please contact hospital administrator."
         else:
-            request.session["app_user_id"] = app_user.user_id
-            request.session["app_user_name"] = app_user.full_name
-            request.session["app_user_role"] = app_user.role.role_name
-            request.session.set_expiry(60 * 60 * 24 * 30)  # Persist login for 30 days
-            UserSession.objects.create(
-                user=app_user,
-                session_token_hash=f"sess_{app_user.user_id}_{int(timezone.now().timestamp())}",
-                ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
-                user_agent=(request.META.get("HTTP_USER_AGENT") or "")[:490],
-                login_at=timezone.now(),
-                last_activity_at=timezone.now(),
-                expires_at=timezone.now() + timedelta(days=7),
-                session_status="Active",
-            )
-            return _redirect_by_role(app_user.role.role_name)
+            _start_otp_flow(request, app_user, "login_otp", next_step="dashboard")
+            return redirect("verify_otp")
 
     return render(request, "login.html", {"error": error})
 
@@ -138,8 +159,8 @@ def register_view(request):
                 email=email,
                 phone=phone,
                 password_hash=make_password(password),
-                account_status="Active",
-                email_verified=True,
+                account_status="Inactive",
+                email_verified=False,
             )
             PatientProfile.objects.create(
                 user=user,
@@ -147,8 +168,9 @@ def register_view(request):
                 gender=(request.POST.get("gender") or "").strip() or None,
                 date_of_birth=request.POST.get("date_of_birth") or None,
             )
-            messages.success(request, "Patient registration successful! Please login to continue.")
-            return redirect("login")
+            _start_otp_flow(request, user, "register_verify", next_step="login")
+            messages.info(request, f"Registration created! Enter the 6-digit OTP sent to {email} to activate your account.")
+            return redirect("verify_otp")
 
     return render(request, "register.html", {"error": error, "form_data": form_data})
 
@@ -205,8 +227,8 @@ def staff_register_view(request, token):
                 email=invite_email,
                 phone=phone,
                 password_hash=make_password(password),
-                account_status="Active",
-                email_verified=True,
+                account_status="Inactive",
+                email_verified=False,
             )
 
             if invite_role == "Doctor":
@@ -267,8 +289,9 @@ def staff_register_view(request, token):
                     ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
                 )
 
-            messages.success(request, f"{invite_role} registration completed! Please login with {invite_email}.")
-            return redirect("login")
+            _start_otp_flow(request, user, "staff_verify", next_step="login")
+            messages.info(request, f"{invite_role} account created! Enter the 6-digit OTP sent to {invite_email} to verify and activate.")
+            return redirect("verify_otp")
 
     return render(
         request,
@@ -292,6 +315,208 @@ def logout_view(request):
     request.session.flush()
     messages.success(request, "You have been logged out safely.")
     return redirect("login")
+
+
+def _complete_login_session(request, app_user):
+    request.session["app_user_id"] = app_user.user_id
+    request.session["app_user_name"] = app_user.full_name
+    request.session["app_user_role"] = app_user.role.role_name
+    request.session.set_expiry(60 * 60 * 24 * 30)  # Persist login for 30 days
+    UserSession.objects.create(
+        user=app_user,
+        session_token_hash=f"sess_{app_user.user_id}_{int(timezone.now().timestamp())}",
+        ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
+        user_agent=(request.META.get("HTTP_USER_AGENT") or "")[:490],
+        login_at=timezone.now(),
+        last_activity_at=timezone.now(),
+        expires_at=timezone.now() + timedelta(days=7),
+        session_status="Active",
+    )
+
+
+def _clear_pending_otp(request):
+    for key in (
+        "pending_otp_user_id",
+        "pending_otp_purpose",
+        "pending_otp_email",
+        "pending_otp_next",
+        "pending_otp_dev_code",
+    ):
+        request.session.pop(key, None)
+
+
+def verify_otp_view(request):
+    ensure_core_lookups()
+    uid = request.session.get("pending_otp_user_id")
+    purpose = request.session.get("pending_otp_purpose")
+    target_email = request.session.get("pending_otp_email")
+
+    if not uid or not purpose:
+        messages.info(request, "No active OTP verification session. Please sign in or start again.")
+        return redirect("login")
+
+    target_user = User.objects.select_related("role").filter(user_id=uid).first()
+    if not target_user:
+        _clear_pending_otp(request)
+        messages.error(request, "Account no longer exists.")
+        return redirect("login")
+
+    error = ""
+    info_msg = ""
+
+    if request.method == "POST":
+        action = request.POST.get("action", "verify")
+        if action == "resend":
+            sent, remaining = _start_otp_flow(
+                request,
+                target_user,
+                purpose,
+                recipient_email=target_email,
+                next_step=request.session.get("pending_otp_next", "login"),
+                enforce_cooldown=True,
+            )
+            if sent:
+                info_msg = f"A fresh 6-digit OTP has been sent to {target_email}."
+            else:
+                error = f"Please wait {remaining} seconds before requesting another OTP."
+        else:
+            entered_otp = (request.POST.get("otp") or "").strip()
+            new_password = request.POST.get("new_password") or ""
+            confirm_password = request.POST.get("confirm_password") or ""
+            if purpose == "forgot_password":
+                if len(new_password) < 8:
+                    error = "New password must be at least 8 characters long."
+                elif new_password != confirm_password:
+                    error = "New passwords do not match. Please verify both fields."
+
+            if not error:
+                ok, msg, token_obj = verify_otp(target_user, purpose, entered_otp, request=request)
+                if not ok:
+                    error = msg
+                elif purpose == "forgot_password":
+                    target_user.password_hash = make_password(new_password)
+                    target_user.email_verified = True
+                    if target_user.account_status == "Inactive":
+                        target_user.account_status = "Active"
+                    target_user.save(update_fields=["password_hash", "email_verified", "account_status", "updated_at"])
+                    AuditLog.objects.create(
+                        user=target_user,
+                        action_type="PASSWORD_RESET",
+                        entity_name="User",
+                        entity_id=target_user.user_id,
+                        description="Password reset via Email OTP",
+                        ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
+                    )
+                    _clear_pending_otp(request)
+                    messages.success(request, "Password reset successful! You can now sign in with your new password.")
+                    return redirect("login")
+                elif purpose in ("register_verify", "staff_verify", "admin_setup"):
+                    target_user.email_verified = True
+                    target_user.account_status = "Active"
+                    target_user.save(update_fields=["email_verified", "account_status", "updated_at"])
+                    _clear_pending_otp(request)
+                    if purpose == "admin_setup":
+                        _complete_login_session(request, target_user)
+                        messages.success(request, "Initial Admin email verified! Welcome to MediVoice AI Command Center.")
+                        return _redirect_by_role(target_user.role.role_name)
+                    messages.success(request, "Email verified and account activated! Please sign in.")
+                    return redirect("login")
+                elif purpose == "login_otp":
+                    _clear_pending_otp(request)
+                    _complete_login_session(request, target_user)
+                    return _redirect_by_role(target_user.role.role_name)
+                elif purpose == "change_email":
+                    new_email = (token_obj.target_email or target_email or "").strip()
+                    if User.objects.filter(email__iexact=new_email).exclude(user_id=target_user.user_id).exists():
+                        error = "That email address is already registered to another account."
+                    else:
+                        old_email = target_user.email
+                        target_user.email = new_email
+                        target_user.email_verified = True
+                        target_user.save(update_fields=["email", "email_verified", "updated_at"])
+                        AuditLog.objects.create(
+                            user=target_user,
+                            action_type="EMAIL_CHANGED",
+                            entity_name="User",
+                            entity_id=target_user.user_id,
+                            description=f"Email updated from {old_email} to {new_email} via OTP",
+                            ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
+                        )
+                        _clear_pending_otp(request)
+                        messages.success(request, f"Email updated and verified to {new_email}!")
+                        if request.session.get("app_user_id") == target_user.user_id:
+                            return _redirect_by_role(target_user.role.role_name)
+                        return redirect("login")
+
+    cooldown_remaining = get_resend_cooldown_remaining(target_user, purpose)
+    dev_otp_preview = request.session.get("pending_otp_dev_code", "") if not settings.EMAIL_HOST_PASSWORD else ""
+    return render(
+        request,
+        "verify_otp.html",
+        {
+            "purpose": purpose,
+            "purpose_label": PURPOSE_LABELS.get(purpose, "Email Verification"),
+            "target_email": target_email,
+            "cooldown_remaining": cooldown_remaining,
+            "error": error,
+            "info_msg": info_msg,
+            "dev_otp_preview": dev_otp_preview,
+        },
+    )
+
+
+def cancel_otp_view(request):
+    purpose = request.session.get("pending_otp_purpose")
+    uid = request.session.get("app_user_id")
+    role = request.session.get("app_user_role")
+    _clear_pending_otp(request)
+    if purpose == "change_email" and uid and role:
+        return _redirect_by_role(role)
+    return redirect("login")
+
+
+def forgot_password_view(request):
+    ensure_core_lookups()
+    error = ""
+    email = ""
+    if request.method == "POST":
+        email = (request.POST.get("email") or "").strip()
+        target_user = User.objects.filter(email__iexact=email).first()
+        if not target_user:
+            error = "No account found with that email address."
+        elif target_user.account_status == "Blocked":
+            error = "Account is Blocked. Please contact hospital administrator."
+        else:
+            _start_otp_flow(request, target_user, "forgot_password", next_step="login")
+            messages.info(request, f"A 6-digit password reset OTP has been sent to {target_user.email}.")
+            return redirect("verify_otp")
+    return render(request, "forgot_password.html", {"error": error, "email": email})
+
+
+def request_change_email_view(request):
+    uid = request.session.get("app_user_id")
+    if not uid:
+        messages.error(request, "Please sign in first to change your email address.")
+        return redirect("login")
+    cur_user = User.objects.select_related("role").filter(user_id=uid).first()
+    if not cur_user:
+        request.session.flush()
+        return redirect("login")
+
+    if request.method == "POST":
+        new_email = (request.POST.get("new_email") or "").strip()
+        if not new_email or "@" not in new_email or "." not in new_email.split("@")[-1]:
+            messages.error(request, "Please enter a valid new email address.")
+        elif new_email.lower() == cur_user.email.lower():
+            messages.error(request, "New email must be different from your current email.")
+        elif User.objects.filter(email__iexact=new_email).exclude(user_id=cur_user.user_id).exists():
+            messages.error(request, "This email address is already registered to another user.")
+        else:
+            _start_otp_flow(request, cur_user, "change_email", recipient_email=new_email, next_step="dashboard")
+            messages.info(request, f"Enter the 6-digit verification OTP sent to your new email ({new_email}).")
+            return redirect("verify_otp")
+
+    return _redirect_by_role(cur_user.role.role_name)
 
 
 def home(request):
