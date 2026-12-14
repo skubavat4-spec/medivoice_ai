@@ -23,24 +23,22 @@ from patientcare.models import FollowUp, HealthReport, PatientVisit
 from security.models import AuditLog, UserSession
 
 
-def _start_otp_flow(request, target_user, purpose, recipient_email=None, next_step="login", enforce_cooldown=False):
-    email_to = recipient_email or target_user.email
-    sent, cooldown_remaining, raw_code = issue_otp(
+def _start_otp_flow(request, target_user, purpose, recipient_email=None, recipient_name=None, next_step="login", enforce_cooldown=False):
+    email_to = (recipient_email or (target_user.email if target_user else "")).strip().lower()
+    sent, cooldown_remaining, err_msg = issue_otp(
         target_user,
         purpose,
         recipient_email=email_to,
+        recipient_name=recipient_name,
         enforce_cooldown=enforce_cooldown,
         request=request,
     )
-    request.session["pending_otp_user_id"] = target_user.user_id
-    request.session["pending_otp_purpose"] = purpose
-    request.session["pending_otp_email"] = email_to
-    request.session["pending_otp_next"] = next_step
-    if not settings.EMAIL_HOST_PASSWORD and raw_code:
-        request.session["pending_otp_dev_code"] = raw_code
-    elif sent:
-        request.session.pop("pending_otp_dev_code", None)
-    return sent, cooldown_remaining
+    if sent:
+        request.session["pending_otp_user_id"] = target_user.user_id if target_user else None
+        request.session["pending_otp_purpose"] = purpose
+        request.session["pending_otp_email"] = email_to
+        request.session["pending_otp_next"] = next_step
+    return sent, cooldown_remaining, err_msg
 
 
 def _redirect_by_role(role_name):
@@ -110,14 +108,20 @@ def login_view(request):
                 purpose = "register_verify"
             else:
                 purpose = "staff_verify"
-            _start_otp_flow(request, app_user, purpose, next_step="login")
-            messages.info(request, f"Please verify your email with the 6-digit OTP sent to {app_user.email}.")
-            return redirect("verify_otp")
+            sent, _, mail_err = _start_otp_flow(request, app_user, purpose, next_step="login")
+            if not sent:
+                error = mail_err or "Failed to send verification OTP email."
+            else:
+                messages.info(request, f"Please verify your email with the 6-digit OTP sent to {app_user.email}.")
+                return redirect("verify_otp")
         elif app_user.account_status != "Active":
             error = f"Account is {app_user.account_status}. Please contact hospital administrator."
         else:
-            _start_otp_flow(request, app_user, "login_otp", next_step="dashboard")
-            return redirect("verify_otp")
+            sent, _, mail_err = _start_otp_flow(request, app_user, "login_otp", next_step="dashboard")
+            if not sent:
+                error = mail_err or "Failed to send login OTP email."
+            else:
+                return redirect("verify_otp")
 
     return render(request, "login.html", {"error": error})
 
@@ -152,25 +156,28 @@ def register_view(request):
         elif User.objects.filter(phone=phone).exists():
             error = "An account with this 10-digit phone number already exists."
         else:
-            role_obj = get_object_or_404(Role, role_name="Patient")
-            user = User.objects.create(
-                role=role_obj,
-                full_name=full_name,
-                email=email,
-                phone=phone,
-                password_hash=make_password(password),
-                account_status="Inactive",
-                email_verified=False,
+            request.session["pending_register_data"] = {
+                "full_name": full_name,
+                "phone": phone,
+                "email": email,
+                "password_hash": make_password(password),
+                "gender": (request.POST.get("gender") or "").strip() or None,
+                "date_of_birth": request.POST.get("date_of_birth") or None,
+            }
+            sent, _, mail_err = _start_otp_flow(
+                request,
+                None,
+                "register_verify",
+                recipient_email=email,
+                recipient_name=full_name,
+                next_step="login",
             )
-            PatientProfile.objects.create(
-                user=user,
-                patient_code=f"PAT-{1000 + user.user_id}",
-                gender=(request.POST.get("gender") or "").strip() or None,
-                date_of_birth=request.POST.get("date_of_birth") or None,
-            )
-            _start_otp_flow(request, user, "register_verify", next_step="login")
-            messages.info(request, f"Registration created! Enter the 6-digit OTP sent to {email} to activate your account.")
-            return redirect("verify_otp")
+            if not sent:
+                request.session.pop("pending_register_data", None)
+                error = mail_err or "Could not send verification OTP to your email."
+            else:
+                messages.info(request, f"A 6-digit OTP has been sent to {email}. Verify it below to complete registration.")
+                return redirect("verify_otp")
 
     return render(request, "register.html", {"error": error, "form_data": form_data})
 
@@ -218,80 +225,36 @@ def staff_register_view(request, token):
         elif User.objects.filter(phone=phone).exists():
             error = "An account with this 10-digit phone number already exists."
         else:
-            # Clear any prior admin/test session so new staff can log in cleanly
             request.session.flush()
-            role_obj = get_object_or_404(Role, role_name=invite_role)
-            user = User.objects.create(
-                role=role_obj,
-                full_name=full_name,
-                email=invite_email,
-                phone=phone,
-                password_hash=make_password(password),
-                account_status="Inactive",
-                email_verified=False,
+            staff_payload = {
+                "invite_role": invite_role,
+                "invite_email": invite_email,
+                "dept_id": invite_dept.department_id if invite_dept else None,
+                "full_name": full_name,
+                "phone": phone,
+                "password_hash": make_password(password),
+                "license_number": (request.POST.get("license_number") or "").strip(),
+                "qualification": (request.POST.get("qualification") or "MBBS, MD").strip(),
+                "specialization": (request.POST.get("specialization") or "Consultant").strip(),
+                "experience_years": int(request.POST.get("experience_years") or 1),
+                "consultation_fee": str(request.POST.get("consultation_fee") or "500"),
+                "designation": (request.POST.get("designation") or "Front Desk Coordinator").strip(),
+            }
+            request.session["pending_staff_register_data"] = staff_payload
+            sent, _, mail_err = _start_otp_flow(
+                request,
+                None,
+                "staff_verify",
+                recipient_email=invite_email,
+                recipient_name=full_name,
+                next_step="login",
             )
-
-            if invite_role == "Doctor":
-                lic_no = (request.POST.get("license_number") or "").strip()
-                doc_prof = DoctorProfile.objects.create(
-                    user=user,
-                    department=invite_dept,
-                    doctor_code=f"DOC-{100 + user.user_id}",
-                    qualification=(request.POST.get("qualification") or "MBBS, MD").strip(),
-                    specialization=(request.POST.get("specialization") or "Consultant").strip(),
-                    experience_years=int(request.POST.get("experience_years") or 1),
-                    consultation_fee=Decimal(request.POST.get("consultation_fee") or "500"),
-                    bio=f"Medical License / Reg No: {lic_no}",
-                )
-                admin_u = User.objects.filter(role__role_name="Admin").first()
-                if admin_u:
-                    Notification.objects.create(
-                        user=admin_u,
-                        notification_type="Doctor Registered",
-                        title=f"Doctor Onboarded: {full_name}",
-                        message=f"{full_name} ({invite_dept.department_name}, License: {lic_no}) completed verified registration.",
-                        channel="InApp",
-                        delivery_status="Sent",
-                        sent_at=timezone.now(),
-                    )
-                AuditLog.objects.create(
-                    user=user,
-                    action_type="DOCTOR_ONBOARDED",
-                    entity_name="DoctorProfile",
-                    entity_id=doc_prof.doctor_id,
-                    description=f"Doctor {full_name} onboarded via Admin invite (License: {lic_no})",
-                    ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
-                )
+            if not sent:
+                request.session.pop("pending_staff_register_data", None)
+                error = mail_err or "Could not send verification OTP email."
             else:
-                rec_prof = ReceptionistProfile.objects.create(
-                    user=user,
-                    employee_code=f"REC-{200 + user.user_id}",
-                    joining_date=date.today(),
-                    designation=(request.POST.get("designation") or "Front Desk Coordinator").strip(),
-                )
-                admin_u = User.objects.filter(role__role_name="Admin").first()
-                if admin_u:
-                    Notification.objects.create(
-                        user=admin_u,
-                        notification_type="Receptionist Registered",
-                        title=f"Receptionist Onboarded: {full_name}",
-                        message=f"{full_name} ({rec_prof.employee_code}) completed verified registration.",
-                        channel="InApp",
-                        delivery_status="Sent",
-                        sent_at=timezone.now(),
-                    )
-                AuditLog.objects.create(
-                    user=user,
-                    action_type="RECEPTIONIST_ONBOARDED",
-                    entity_name="ReceptionistProfile",
-                    entity_id=rec_prof.receptionist_id,
-                    description=f"Receptionist {full_name} onboarded via Admin invite",
-                    ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
-                )
-
-            _start_otp_flow(request, user, "staff_verify", next_step="login")
-            messages.info(request, f"{invite_role} account created! Enter the 6-digit OTP sent to {invite_email} to verify and activate.")
-            return redirect("verify_otp")
+                messages.info(request, f"A 6-digit OTP has been sent to {invite_email}. Verify it below to complete your {invite_role} registration.")
+                return redirect("verify_otp")
 
     return render(
         request,
@@ -340,7 +303,8 @@ def _clear_pending_otp(request):
         "pending_otp_purpose",
         "pending_otp_email",
         "pending_otp_next",
-        "pending_otp_dev_code",
+        "pending_register_data",
+        "pending_staff_register_data",
     ):
         request.session.pop(key, None)
 
@@ -350,16 +314,23 @@ def verify_otp_view(request):
     uid = request.session.get("pending_otp_user_id")
     purpose = request.session.get("pending_otp_purpose")
     target_email = request.session.get("pending_otp_email")
+    pending_reg = request.session.get("pending_register_data")
+    pending_staff = request.session.get("pending_staff_register_data")
 
-    if not uid or not purpose:
-        messages.info(request, "No active OTP verification session. Please sign in or start again.")
+    is_pre_reg_patient = (not uid and purpose == "register_verify" and bool(pending_reg))
+    is_pre_reg_staff = (not uid and purpose == "staff_verify" and bool(pending_staff))
+
+    if not purpose or (not uid and not is_pre_reg_patient and not is_pre_reg_staff):
+        messages.info(request, "No active OTP verification session. Please sign in or register.")
         return redirect("login")
 
-    target_user = User.objects.select_related("role").filter(user_id=uid).first()
-    if not target_user:
-        _clear_pending_otp(request)
-        messages.error(request, "Account no longer exists.")
-        return redirect("login")
+    target_user = None
+    if uid:
+        target_user = User.objects.select_related("role").filter(user_id=uid).first()
+        if not target_user:
+            _clear_pending_otp(request)
+            messages.error(request, "Account no longer exists.")
+            return redirect("login")
 
     error = ""
     info_msg = ""
@@ -367,18 +338,23 @@ def verify_otp_view(request):
     if request.method == "POST":
         action = request.POST.get("action", "verify")
         if action == "resend":
-            sent, remaining = _start_otp_flow(
+            recipient_name = (
+                pending_reg.get("full_name") if is_pre_reg_patient
+                else (pending_staff.get("full_name") if is_pre_reg_staff else None)
+            )
+            sent, remaining, mail_err = _start_otp_flow(
                 request,
                 target_user,
                 purpose,
                 recipient_email=target_email,
+                recipient_name=recipient_name,
                 next_step=request.session.get("pending_otp_next", "login"),
                 enforce_cooldown=True,
             )
             if sent:
                 info_msg = f"A fresh 6-digit OTP has been sent to {target_email}."
             else:
-                error = f"Please wait {remaining} seconds before requesting another OTP."
+                error = mail_err or f"Please wait {remaining} seconds before requesting another OTP."
         else:
             entered_otp = (request.POST.get("otp") or "").strip()
             new_password = request.POST.get("new_password") or ""
@@ -390,9 +366,126 @@ def verify_otp_view(request):
                     error = "New passwords do not match. Please verify both fields."
 
             if not error:
-                ok, msg, token_obj = verify_otp(target_user, purpose, entered_otp, request=request)
+                ok, msg, token_obj = verify_otp(
+                    target_user, purpose, entered_otp, request=request, target_email=target_email
+                )
                 if not ok:
                     error = msg
+                elif is_pre_reg_patient:
+                    if User.objects.filter(email__iexact=pending_reg["email"]).exists() or User.objects.filter(phone=pending_reg["phone"]).exists():
+                        _clear_pending_otp(request)
+                        messages.error(request, "An account with this email or phone was already registered.")
+                        return redirect("register")
+                    role_obj = get_object_or_404(Role, role_name="Patient")
+                    user = User.objects.create(
+                        role=role_obj,
+                        full_name=pending_reg["full_name"],
+                        email=pending_reg["email"],
+                        phone=pending_reg["phone"],
+                        password_hash=pending_reg["password_hash"],
+                        account_status="Active",
+                        email_verified=True,
+                    )
+                    PatientProfile.objects.create(
+                        user=user,
+                        patient_code=f"PAT-{1000 + user.user_id}",
+                        gender=pending_reg.get("gender"),
+                        date_of_birth=pending_reg.get("date_of_birth"),
+                    )
+                    if token_obj:
+                        token_obj.user = user
+                        token_obj.save(update_fields=["user"])
+                    AuditLog.objects.create(
+                        user=user,
+                        action_type="PATIENT_REGISTERED_VERIFIED",
+                        entity_name="User",
+                        entity_id=user.user_id,
+                        description=f"Patient {user.email} verified email OTP before completing registration",
+                        ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
+                    )
+                    _clear_pending_otp(request)
+                    messages.success(request, "Email verified and registration completed! Please sign in.")
+                    return redirect("login")
+                elif is_pre_reg_staff:
+                    if User.objects.filter(email__iexact=pending_staff["invite_email"]).exists() or User.objects.filter(phone=pending_staff["phone"]).exists():
+                        _clear_pending_otp(request)
+                        messages.error(request, "This staff email or phone is already registered.")
+                        return redirect("login")
+                    invite_role = pending_staff["invite_role"]
+                    role_obj = get_object_or_404(Role, role_name=invite_role)
+                    user = User.objects.create(
+                        role=role_obj,
+                        full_name=pending_staff["full_name"],
+                        email=pending_staff["invite_email"],
+                        phone=pending_staff["phone"],
+                        password_hash=pending_staff["password_hash"],
+                        account_status="Active",
+                        email_verified=True,
+                    )
+                    if invite_role == "Doctor":
+                        dept = Department.objects.filter(department_id=pending_staff.get("dept_id")).first() or Department.objects.filter(status="Active").first()
+                        lic_no = pending_staff.get("license_number", "")
+                        doc_prof = DoctorProfile.objects.create(
+                            user=user,
+                            department=dept,
+                            doctor_code=f"DOC-{100 + user.user_id}",
+                            qualification=pending_staff.get("qualification", "MBBS, MD"),
+                            specialization=pending_staff.get("specialization", "Consultant"),
+                            experience_years=int(pending_staff.get("experience_years") or 1),
+                            consultation_fee=Decimal(pending_staff.get("consultation_fee") or "500"),
+                            bio=f"Medical License / Reg No: {lic_no}",
+                        )
+                        admin_u = User.objects.filter(role__role_name="Admin").first()
+                        if admin_u:
+                            Notification.objects.create(
+                                user=admin_u,
+                                notification_type="Doctor Registered",
+                                title=f"Doctor Onboarded: {user.full_name}",
+                                message=f"{user.full_name} ({dept.department_name}, License: {lic_no}) completed OTP verified registration.",
+                                channel="InApp",
+                                delivery_status="Sent",
+                                sent_at=timezone.now(),
+                            )
+                        AuditLog.objects.create(
+                            user=user,
+                            action_type="DOCTOR_ONBOARDED",
+                            entity_name="DoctorProfile",
+                            entity_id=doc_prof.doctor_id,
+                            description=f"Doctor {user.full_name} onboarded via verified OTP invite (License: {lic_no})",
+                            ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
+                        )
+                    else:
+                        rec_prof = ReceptionistProfile.objects.create(
+                            user=user,
+                            employee_code=f"REC-{200 + user.user_id}",
+                            joining_date=date.today(),
+                            designation=pending_staff.get("designation", "Front Desk Coordinator"),
+                        )
+                        admin_u = User.objects.filter(role__role_name="Admin").first()
+                        if admin_u:
+                            Notification.objects.create(
+                                user=admin_u,
+                                notification_type="Receptionist Registered",
+                                title=f"Receptionist Onboarded: {user.full_name}",
+                                message=f"{user.full_name} ({rec_prof.employee_code}) completed OTP verified registration.",
+                                channel="InApp",
+                                delivery_status="Sent",
+                                sent_at=timezone.now(),
+                            )
+                        AuditLog.objects.create(
+                            user=user,
+                            action_type="RECEPTIONIST_ONBOARDED",
+                            entity_name="ReceptionistProfile",
+                            entity_id=rec_prof.receptionist_id,
+                            description=f"Receptionist {user.full_name} onboarded via verified OTP invite",
+                            ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
+                        )
+                    if token_obj:
+                        token_obj.user = user
+                        token_obj.save(update_fields=["user"])
+                    _clear_pending_otp(request)
+                    messages.success(request, f"{invite_role} email verified and registration completed! Please sign in.")
+                    return redirect("login")
                 elif purpose == "forgot_password":
                     target_user.password_hash = make_password(new_password)
                     target_user.email_verified = True
@@ -448,8 +541,7 @@ def verify_otp_view(request):
                             return _redirect_by_role(target_user.role.role_name)
                         return redirect("login")
 
-    cooldown_remaining = get_resend_cooldown_remaining(target_user, purpose)
-    dev_otp_preview = request.session.get("pending_otp_dev_code", "") if not settings.EMAIL_HOST_PASSWORD else ""
+    cooldown_remaining = get_resend_cooldown_remaining(target_user, purpose, target_email=target_email)
     return render(
         request,
         "verify_otp.html",
@@ -460,7 +552,6 @@ def verify_otp_view(request):
             "cooldown_remaining": cooldown_remaining,
             "error": error,
             "info_msg": info_msg,
-            "dev_otp_preview": dev_otp_preview,
         },
     )
 
@@ -487,9 +578,12 @@ def forgot_password_view(request):
         elif target_user.account_status == "Blocked":
             error = "Account is Blocked. Please contact hospital administrator."
         else:
-            _start_otp_flow(request, target_user, "forgot_password", next_step="login")
-            messages.info(request, f"A 6-digit password reset OTP has been sent to {target_user.email}.")
-            return redirect("verify_otp")
+            sent, _, mail_err = _start_otp_flow(request, target_user, "forgot_password", next_step="login")
+            if not sent:
+                error = mail_err or "Could not send password reset OTP email."
+            else:
+                messages.info(request, f"A 6-digit password reset OTP has been sent to {target_user.email}.")
+                return redirect("verify_otp")
     return render(request, "forgot_password.html", {"error": error, "email": email})
 
 
@@ -512,9 +606,12 @@ def request_change_email_view(request):
         elif User.objects.filter(email__iexact=new_email).exclude(user_id=cur_user.user_id).exists():
             messages.error(request, "This email address is already registered to another user.")
         else:
-            _start_otp_flow(request, cur_user, "change_email", recipient_email=new_email, next_step="dashboard")
-            messages.info(request, f"Enter the 6-digit verification OTP sent to your new email ({new_email}).")
-            return redirect("verify_otp")
+            sent, _, mail_err = _start_otp_flow(request, cur_user, "change_email", recipient_email=new_email, next_step="dashboard")
+            if not sent:
+                messages.error(request, mail_err or "Could not send verification OTP to the new email.")
+            else:
+                messages.info(request, f"Enter the 6-digit verification OTP sent to your new email ({new_email}).")
+                return redirect("verify_otp")
 
     return _redirect_by_role(cur_user.role.role_name)
 

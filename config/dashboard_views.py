@@ -123,10 +123,12 @@ def admin_dashboard(request):
                     slot_duration_minutes=20,
                     status="Available",
                 )
-                sent, _, dev_code = issue_otp(user, "staff_verify", recipient_email=email, request=request)
+                sent, _, mail_err = issue_otp(user, "staff_verify", recipient_email=email, request=request)
                 _log_audit(admin_user, "CREATE", "DoctorProfile", doc.doctor_id, f"Added doctor {full_name} ({doc_code}) pending OTP verification", request)
-                preview_note = f" (Preview OTP: {dev_code})" if (not settings.EMAIL_HOST_PASSWORD and dev_code) else ""
-                messages.success(request, f"{full_name} ({doc_code}) added! Verification OTP sent to {email}{preview_note}.")
+                if sent:
+                    messages.success(request, f"{full_name} ({doc_code}) added! Verification OTP sent to {email}.")
+                else:
+                    messages.warning(request, f"{full_name} ({doc_code}) added as Inactive, but OTP email failed: {mail_err}")
 
             elif action == "edit_doctor":
                 doc = get_object_or_404(DoctorProfile, doctor_id=request.POST.get("doctor_id"))
@@ -180,10 +182,12 @@ def admin_dashboard(request):
                     joining_date=joining_date,
                     designation=designation,
                 )
-                sent, _, dev_code = issue_otp(user, "staff_verify", recipient_email=email, request=request)
+                sent, _, mail_err = issue_otp(user, "staff_verify", recipient_email=email, request=request)
                 _log_audit(admin_user, "CREATE", "ReceptionistProfile", rec.receptionist_id, f"Added receptionist {full_name} ({emp_code}) pending OTP verification", request)
-                preview_note = f" (Preview OTP: {dev_code})" if (not settings.EMAIL_HOST_PASSWORD and dev_code) else ""
-                messages.success(request, f"Receptionist {full_name} ({emp_code}) added! Verification OTP sent to {email}{preview_note}.")
+                if sent:
+                    messages.success(request, f"Receptionist {full_name} ({emp_code}) added! Verification OTP sent to {email}.")
+                else:
+                    messages.warning(request, f"Receptionist {full_name} ({emp_code}) added as Inactive, but OTP email failed: {mail_err}")
 
             elif action == "verify_staff_otp":
                 staff_user = get_object_or_404(User, user_id=request.POST.get("staff_user_id"))
@@ -200,14 +204,13 @@ def admin_dashboard(request):
 
             elif action == "resend_staff_otp":
                 staff_user = get_object_or_404(User, user_id=request.POST.get("staff_user_id"))
-                sent, remaining, dev_code = issue_otp(
+                sent, remaining, mail_err = issue_otp(
                     staff_user, "staff_verify", recipient_email=staff_user.email, enforce_cooldown=True, request=request
                 )
                 if sent:
-                    preview_note = f" (Preview OTP: {dev_code})" if (not settings.EMAIL_HOST_PASSWORD and dev_code) else ""
-                    messages.success(request, f"New staff OTP sent to {staff_user.email}{preview_note}.")
+                    messages.success(request, f"New staff OTP sent to {staff_user.email}.")
                 else:
-                    messages.error(request, f"Please wait {remaining}s before resending OTP to {staff_user.email}.")
+                    messages.error(request, mail_err or f"Please wait {remaining}s before resending OTP to {staff_user.email}.")
 
             elif action == "edit_receptionist":
                 rec = get_object_or_404(ReceptionistProfile, receptionist_id=request.POST.get("receptionist_id"))

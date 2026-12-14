@@ -9,7 +9,9 @@ class PasswordResetToken(models.Model):
         "accounts.User",
         on_delete=models.CASCADE,
         db_column="user_id",
-        related_name="password_reset_tokens"
+        related_name="password_reset_tokens",
+        null=True,
+        blank=True,
     )
 
     token_hash = models.CharField(max_length=255)

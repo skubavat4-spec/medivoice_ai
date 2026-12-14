@@ -30,10 +30,9 @@
                     </div>
                     {% endif %}
 
-                    {% if dev_otp_preview %}
-                    <div class="alert alert-warning border border-warning rounded-3 p-3 mb-3 small">
-                        <div class="fw-bold"><i class="bi bi-envelope-paper me-1"></i>Email Preview (SMTP App Password not configured yet)</div>
-                        <div>Your 6-digit OTP is: <strong class="fs-5 text-dark letter-spacing-1">{{ dev_otp_preview }}</strong></div>
+                    {% if info_msg %}
+                    <div class="alert alert-success rounded-3 p-3 mb-3 small fw-semibold">
+                        <i class="bi bi-check-circle-fill me-2"></i>{{ info_msg }}
                     </div>
                     {% endif %}
 
