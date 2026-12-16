@@ -465,22 +465,60 @@
             {% endfor %}
         {% endif %}
 
-        {% if last_staff_invite %}
-        <div class="dash-card p-3 px-4 mb-4 border-start border-4 border-success bg-white">
+        {% if pending_staff %}
+        <div class="dash-card p-3 px-4 mb-4 border-start border-4 border-warning bg-white">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                <div class="fw-bold text-success small">
-                    <i class="bi bi-patch-check-fill me-1"></i> Private {{ last_staff_invite.role }} Invite Link Ready for {{ last_staff_invite.email }}
+                <div class="fw-bold text-dark">
+                    <i class="bi bi-person-check-fill text-warning me-2"></i>
+                    {{ pending_staff_count }} Staff Account(s) Waiting for Admin Approval
                 </div>
-                <span class="badge bg-success bg-opacity-10 text-success">Single-Use • Email-Locked</span>
+                <span class="badge bg-warning-subtle text-dark border border-warning">Email OTP Verified • License / Staff ID Submitted</span>
             </div>
-            <div class="input-group input-group-sm">
-                <input type="text" id="generatedInviteUrlInput" class="form-control bg-light" value="{{ last_staff_invite.link }}" readonly>
-                <button type="button" class="btn btn-outline-primary fw-semibold" onclick="navigator.clipboard.writeText(document.getElementById('generatedInviteUrlInput').value); this.innerText='Copied!';">
-                    <i class="bi bi-clipboard me-1"></i> Copy Link
-                </button>
-                <a href="{{ last_staff_invite.internal_path }}" class="btn btn-teal fw-semibold">
-                    <i class="bi bi-box-arrow-up-right me-1"></i> Open Registration Form
-                </a>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Name &amp; Role</th>
+                            <th>Email &amp; Phone</th>
+                            <th>Submitted Credential</th>
+                            <th class="text-end">1-Click Decision</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in pending_staff %}
+                        <tr>
+                            <td>
+                                <span class="fw-bold">{{ s.full_name }}</span>
+                                <span class="badge {% if s.role.role_name == 'Doctor' %}bg-primary{% else %}bg-success{% endif %} ms-1">{{ s.role.role_name }}</span>
+                            </td>
+                            <td class="small">{{ s.email }} • {{ s.phone }}</td>
+                            <td class="small text-muted">
+                                {% if s.role.role_name == 'Doctor' and s.doctor_profile %}
+                                    {{ s.doctor_profile.department.department_name }} • {{ s.doctor_profile.bio|default:"License submitted" }}
+                                {% elif s.receptionist_profile %}
+                                    Code: {{ s.receptionist_profile.employee_code }} ({{ s.receptionist_profile.designation }})
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <form method="POST" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="approve_staff">
+                                    <input type="hidden" name="staff_user_id" value="{{ s.user_id }}">
+                                    <input type="hidden" name="redirect_tab" value="{% if s.role.role_name == 'Doctor' %}doctors{% else %}receptionists{% endif %}">
+                                    <button type="submit" class="btn btn-sm btn-success rounded-3 fw-semibold"><i class="bi bi-check-lg me-1"></i>Approve</button>
+                                </form>
+                                <form method="POST" class="d-inline ms-1">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="reject_staff">
+                                    <input type="hidden" name="staff_user_id" value="{{ s.user_id }}">
+                                    <input type="hidden" name="redirect_tab" value="overview">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-3"><i class="bi bi-x-lg"></i> Reject</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
         {% endif %}
@@ -984,12 +1022,9 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div>
                     <h6 class="fw-bold mb-0">Medical Specialists Management</h6>
-                    <small class="text-muted">Add specialists directly or send a verified self-registration invite link</small>
+                    <small class="text-muted">Approve self-registered doctors or add specialists directly</small>
                 </div>
                 <div class="d-flex gap-2">
-                    <button class="btn btn-outline-primary rounded-3" data-bs-toggle="modal" data-bs-target="#inviteDoctorModal">
-                        <i class="bi bi-link-45deg me-1"></i> Generate Doctor Invite Link
-                    </button>
                     <button class="btn btn-teal rounded-3" data-bs-toggle="modal" data-bs-target="#addDoctorModal">
                         <i class="bi bi-person-plus-fill me-1"></i> Add New Doctor
                     </button>
@@ -1046,6 +1081,17 @@
                                             <i class="bi bi-shield-lock"></i> Verify OTP
                                         </button>
                                         {% endif %}
+                                        {% if d.user.account_status == 'Inactive' and d.user.email_verified %}
+                                        <form method="POST" class="d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="approve_staff">
+                                            <input type="hidden" name="staff_user_id" value="{{ d.user.user_id }}">
+                                            <input type="hidden" name="redirect_tab" value="doctors">
+                                            <button type="submit" class="btn btn-sm btn-success rounded-3 fw-semibold">
+                                                <i class="bi bi-check-lg"></i> Approve
+                                            </button>
+                                        </form>
+                                        {% endif %}
                                         <form method="POST" class="d-inline">
                                             {% csrf_token %}
                                             <input type="hidden" name="action" value="toggle_doctor_status">
@@ -1072,12 +1118,9 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div>
                     <h6 class="fw-bold mb-0">Receptionist &amp; Front-Desk Staff</h6>
-                    <small class="text-muted">Manage front-desk staff or issue a verified onboarding invite link</small>
+                    <small class="text-muted">Approve self-registered front-desk staff or add directly</small>
                 </div>
                 <div class="d-flex gap-2">
-                    <button class="btn btn-outline-primary rounded-3" data-bs-toggle="modal" data-bs-target="#inviteReceptionistModal">
-                        <i class="bi bi-link-45deg me-1"></i> Generate Receptionist Invite Link
-                    </button>
                     <button class="btn btn-teal rounded-3" data-bs-toggle="modal" data-bs-target="#addReceptionistModal">
                         <i class="bi bi-person-plus-fill me-1"></i> Add Receptionist
                     </button>
@@ -1128,6 +1171,17 @@
                                             onclick="openVerifyStaffOtpModal('{{ r.user.user_id }}', '{{ r.user.full_name|escapejs }}', '{{ r.user.email|escapejs }}', 'receptionists')">
                                             <i class="bi bi-shield-lock"></i> Verify OTP
                                         </button>
+                                        {% endif %}
+                                        {% if r.user.account_status == 'Inactive' and r.user.email_verified %}
+                                        <form method="POST" class="d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="approve_staff">
+                                            <input type="hidden" name="staff_user_id" value="{{ r.user.user_id }}">
+                                            <input type="hidden" name="redirect_tab" value="receptionists">
+                                            <button type="submit" class="btn btn-sm btn-success rounded-3 fw-semibold">
+                                                <i class="bi bi-check-lg"></i> Approve
+                                            </button>
+                                        </form>
                                         {% endif %}
                                         <form method="POST" class="d-inline">
                                             {% csrf_token %}
@@ -1629,14 +1683,14 @@
                     </div>
 
                     <div class="dash-card p-4 mb-4">
-                        <h6 class="fw-bold mb-2"><i class="bi bi-shield-check text-success me-2"></i>Staff Anti-Fraud Onboarding</h6>
-                        <p class="text-muted small mb-3">Public registration is locked to <strong>Patients only</strong>. To allow a Doctor or Receptionist to register safely, generate a private email-locked invite link:</p>
+                        <h6 class="fw-bold mb-2"><i class="bi bi-shield-check text-success me-2"></i>Staff Anti-Fraud Approval</h6>
+                        <p class="text-muted small mb-3">Doctors &amp; Receptionists self-register using Medical License / Staff ID and Email OTP, then require your 1-click approval before accessing dashboards.</p>
                         <div class="d-grid gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#inviteDoctorModal">
-                                <i class="bi bi-heart-pulse me-1"></i> Invite New Doctor
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" onclick="switchSection('doctors')">
+                                <i class="bi bi-heart-pulse me-1"></i> Review Doctors ({{ kpis.total_doctors }})
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-success rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#inviteReceptionistModal">
-                                <i class="bi bi-headset me-1"></i> Invite New Receptionist
+                            <button type="button" class="btn btn-sm btn-outline-success rounded-3 fw-semibold" onclick="switchSection('receptionists')">
+                                <i class="bi bi-headset me-1"></i> Review Receptionists ({{ kpis.total_receptionists }})
                             </button>
                         </div>
                     </div>

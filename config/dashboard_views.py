@@ -336,28 +336,29 @@ def admin_dashboard(request):
                 _log_audit(admin_user, "UPDATE", "HospitalSetting", setting.setting_id, "Updated hospital configuration settings", request)
                 messages.success(request, "Hospital settings updated successfully.")
 
-            elif action == "generate_staff_invite":
-                inv_role = request.POST.get("invite_role", "Doctor")
-                inv_email = (request.POST.get("invite_email") or "").strip().lower()
-                inv_dept = request.POST.get("department_id")
-                if inv_role not in ("Doctor", "Receptionist") or not inv_email:
-                    messages.error(request, "Please enter a valid staff email address.")
-                elif User.objects.filter(email__iexact=inv_email).exists():
-                    messages.error(request, f"Email {inv_email} is already registered.")
-                else:
-                    payload = {"role": inv_role, "email": inv_email}
-                    if inv_role == "Doctor" and inv_dept:
-                        payload["dept_id"] = int(inv_dept)
-                    token = signing.dumps(payload, salt="medivoice-staff-invite-v1")
-                    invite_link = request.build_absolute_uri(reverse("root")) + f"?invite={token}"
-                    request.session["last_staff_invite"] = {
-                        "role": inv_role,
-                        "email": inv_email,
-                        "link": invite_link,
-                        "internal_path": reverse("staff_register", args=[token]),
-                    }
-                    _log_audit(admin_user, "STAFF_INVITE_CREATED", "User", None, f"Generated verified {inv_role} invite link for {inv_email}", request)
-                    messages.success(request, f"Verified {inv_role} Invite Link generated for {inv_email}! Share it below.")
+            elif action == "approve_staff":
+                staff_user = get_object_or_404(User, user_id=request.POST.get("staff_user_id"))
+                staff_user.account_status = "Active"
+                staff_user.email_verified = True
+                staff_user.save(update_fields=["account_status", "email_verified", "updated_at"])
+                Notification.objects.create(
+                    user=staff_user,
+                    notification_type="Account Approved",
+                    title="Staff Account Approved by Hospital Admin",
+                    message="Your verified account has been approved by Hospital Admin. You can now log in.",
+                    channel="InApp",
+                    delivery_status="Sent",
+                    sent_at=timezone.now(),
+                )
+                _log_audit(admin_user, "STAFF_APPROVED", "User", staff_user.user_id, f"Approved {staff_user.role.role_name} {staff_user.full_name} ({staff_user.email})", request)
+                messages.success(request, f"{staff_user.full_name} ({staff_user.role.role_name}) approved and activated!")
+
+            elif action == "reject_staff":
+                staff_user = get_object_or_404(User, user_id=request.POST.get("staff_user_id"))
+                staff_user.account_status = "Blocked"
+                staff_user.save(update_fields=["account_status", "updated_at"])
+                _log_audit(admin_user, "STAFF_REJECTED", "User", staff_user.user_id, f"Rejected/blocked unverified {staff_user.role.role_name} {staff_user.full_name} ({staff_user.email})", request)
+                messages.warning(request, f"{staff_user.full_name} rejected and blocked from accessing staff portal.")
 
             elif action == "update_admin_profile":
                 if admin_user:
@@ -639,11 +640,16 @@ def admin_dashboard(request):
             ],
         }
 
-    last_staff_invite = request.session.pop("last_staff_invite", None)
+    pending_staff = (
+        User.objects.select_related("role", "doctor_profile__department", "receptionist_profile")
+        .filter(role__role_name__in=["Doctor", "Receptionist"], email_verified=True, account_status="Inactive")
+        .order_by("-created_at")
+    )
 
     context = {
         "admin_user": admin_user,
-        "last_staff_invite": last_staff_invite,
+        "pending_staff": pending_staff,
+        "pending_staff_count": pending_staff.count(),
         "active_tab": active_tab,
         "appointments": appointments,
         "patients": patients,

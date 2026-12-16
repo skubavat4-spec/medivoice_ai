@@ -297,30 +297,22 @@
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     border-radius: 18px;
-    padding: 18px;
+    padding: 16px;
     text-align: center;
 }
 
-.voice-pulse-btn {
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, #087f8c 0%, #12a89d 100%);
-    color: #ffffff;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 26px;
-    box-shadow: 0 0 0 0 rgba(8, 127, 140, 0.7);
-    animation: micPulse 1.8s infinite;
+.robot-stage-listening {
     cursor: pointer;
-    border: none;
-    margin-bottom: 12px;
+}
+
+.robot-stage-listening .robot-glow-ring {
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.34) 0%, rgba(8, 127, 140, 0.14) 60%, transparent 78%);
+    animation: micPulse 1.6s infinite;
 }
 
 @keyframes micPulse {
-    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(8, 127, 140, 0.7); }
-    70% { transform: scale(1.05); box-shadow: 0 0 0 16px rgba(8, 127, 140, 0); }
+    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(8, 127, 140, 0.55); }
+    70% { transform: scale(1.08); box-shadow: 0 0 0 18px rgba(8, 127, 140, 0); }
     100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(8, 127, 140, 0); }
 }
 
@@ -604,8 +596,8 @@
                         </span>
                     </div>
 
-                    <!-- AI Robot Avatar Visual -->
-                    <div class="robot-stage-wrapper">
+                    <!-- AI Robot Avatar Visual (Interactive Voice Hub) -->
+                    <div class="robot-stage-wrapper" id="robotStageTrigger" onclick="handleRobotStageClick()" title="Click AI Assistant">
                         <div class="robot-glow-ring"></div>
                         <div class="robot-outer-orbit"></div>
                         
@@ -691,19 +683,29 @@
                     </div>
 
                     <!-- ==========================================
-                         2. VOICE ACTIVE INTERFACE
+                         2. VOICE ACTIVE INTERFACE (Single AI Hub - No Second Mic!)
                          ========================================== -->
                     <div id="voiceActivePanel" class="voice-active-box d-none">
-                        <button type="button" class="voice-pulse-btn" id="voiceMicTrigger" onclick="toggleMicRecording()" title="Click to Speak / Pause">
-                            <i class="bi bi-mic-fill"></i>
-                        </button>
-                        <div class="fw-bold text-dark small mb-1" id="voiceListenStatus">Listening to your voice... Speak now!</div>
-                        
-                        <div class="live-transcript-box" id="liveTranscriptDisplay">
-                            "Try saying: What should I do for fever? or Show hospital departments &amp; doctors"
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold text-teal small" id="voiceListenStatus">
+                                <i class="bi bi-soundwave me-1"></i>AI Listening... Speak naturally!
+                            </span>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0 fw-semibold" style="font-size:12px;" id="voicePauseResumeBtn" onclick="toggleMicRecording()">
+                                <i class="bi bi-pause-fill"></i> Pause
+                            </button>
                         </div>
 
-                        <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
+                        <div class="live-transcript-box" id="liveTranscriptDisplay">
+                            Speak your health question or tap a quick topic below...
+                        </div>
+
+                        <div class="d-flex flex-wrap justify-content-center gap-1 mb-2">
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="respondToVoiceInput('I have fever and headache')">Fever &amp; Headache</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="respondToVoiceInput('Show hospital doctors and fees')">Doctors &amp; Fees</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="respondToVoiceInput('Show my appointments and reports')">My Visits &amp; PDFs</button>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
                             <button type="button" class="btn btn-sm text-secondary small p-0 text-decoration-none" onclick="startTextAssistant()">
                                 <i class="bi bi-chat-text me-1 text-primary"></i> Switch to Text
                             </button>
@@ -917,16 +919,16 @@
         <div class="row align-items-center">
             <div class="col-lg-8 mb-4 mb-lg-0">
                 <span class="badge bg-white bg-opacity-25 text-white px-3 py-1 rounded-pill small fw-bold mb-3">
-                    <i class="bi bi-stars me-1"></i> READY FOR EFFORTLESS HEALTHCARE?
+                    <i class="bi bi-stars me-1"></i> PERSONALIZED PATIENT CARE
                 </span>
-                <h2 class="display-6 fw-bold mb-3 text-white">Join MediVoice AI Hospital Network Today.</h2>
+                <h2 class="display-6 fw-bold mb-3 text-white">Manage Appointments, Prescriptions &amp; Follow-Ups.</h2>
                 <p class="text-white text-opacity-75 mb-0" style="max-width: 600px;">
-                    Register as a patient to access intelligent voice bookings, unified prescriptions, and verified medical assistance.
+                    Welcome, {{ current_user.full_name|default:"Patient" }}! Book a doctor visit, check your medicines, or download lab reports anytime from your profile.
                 </p>
             </div>
             <div class="col-lg-4 text-lg-end">
-                <a href="{% url 'register' %}" class="btn btn-light px-4 py-3 rounded-pill fw-bold text-dark shadow-sm me-2">
-                    Create Free Account
+                <a href="{% url 'patient_profile' %}" class="btn btn-light px-4 py-3 rounded-pill fw-bold text-dark shadow-sm me-2">
+                    Open My Profile &amp; Records
                 </a>
             </div>
         </div>
@@ -939,43 +941,63 @@
 <script>
 let speechRecognitionInstance = null;
 let isVoiceListening = false;
+let isVoiceModeActive = false;
+let isUserPaused = false;
+let isBotSpeaking = false;
+
+function getCsrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : "{{ csrf_token }}";
+}
+
+function handleRobotStageClick() {
+    if (isVoiceModeActive) {
+        toggleMicRecording();
+    } else {
+        startVoiceAssistant();
+    }
+}
 
 // 1. Activate Voice Assistant Mode
 function startVoiceAssistant() {
+    isVoiceModeActive = true;
+    isUserPaused = false;
+
     document.getElementById('initialModeSelection').classList.add('d-none');
     document.getElementById('textActivePanel').classList.add('d-none');
     document.getElementById('voiceActivePanel').classList.remove('d-none');
 
     document.getElementById('soundWaveBar').classList.add('soundwave-active');
-    
-    // Update Badges
+    document.getElementById('robotStageTrigger').classList.add('robot-stage-listening');
+
     const badge = document.getElementById('aiLiveStatusBadge');
     badge.className = 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1 small fw-semibold';
     badge.innerHTML = '<i class="bi bi-record-fill text-success me-1"></i> Voice Call Active';
 
-    document.getElementById('botBubbleMessage').innerText = '"I am listening. Please speak your doctor appointment or medical question."';
-    
+    document.getElementById('botBubbleMessage').innerText = '"I am listening! Speak your health question, doctor query, or appointment request."';
+    updatePauseResumeUI();
     startLiveSpeechRecognition();
 }
 
 // 2. Activate Text Chat Assistant Mode
 function startTextAssistant() {
+    isVoiceModeActive = false;
     stopLiveSpeechRecognition();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 
     document.getElementById('initialModeSelection').classList.add('d-none');
     document.getElementById('voiceActivePanel').classList.add('d-none');
     document.getElementById('textActivePanel').classList.remove('d-none');
 
     document.getElementById('soundWaveBar').classList.remove('soundwave-active');
+    document.getElementById('robotStageTrigger').classList.remove('robot-stage-listening');
 
-    // Update Badges
     const badge = document.getElementById('aiLiveStatusBadge');
     badge.className = 'badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 small fw-semibold';
     badge.innerHTML = '<i class="bi bi-chat-dots-fill text-primary me-1"></i> Text Chat Mode';
 
-    document.getElementById('botBubbleMessage').innerText = '"Text assistant ready! Type your question below and press Send."';
+    document.getElementById('botBubbleMessage').innerText = '"Text assistant ready! Ask any health or hospital question below."';
 
-    // Focus input
     setTimeout(() => {
         document.getElementById('chatInputMessage').focus();
     }, 150);
@@ -983,15 +1005,18 @@ function startTextAssistant() {
 
 // 3. Reset Back to Standby Menu
 function resetToStandby() {
+    isVoiceModeActive = false;
+    isUserPaused = false;
     stopLiveSpeechRecognition();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 
     document.getElementById('voiceActivePanel').classList.add('d-none');
     document.getElementById('textActivePanel').classList.add('d-none');
     document.getElementById('initialModeSelection').classList.remove('d-none');
 
     document.getElementById('soundWaveBar').classList.remove('soundwave-active');
+    document.getElementById('robotStageTrigger').classList.remove('robot-stage-listening');
 
-    // Update Badges
     const badge = document.getElementById('aiLiveStatusBadge');
     badge.className = 'badge bg-light border text-secondary rounded-pill px-3 py-1 small fw-semibold';
     badge.innerHTML = '<i class="bi bi-circle-fill text-secondary me-1" style="font-size: 7px;"></i> Standby · Click to Start';
@@ -999,77 +1024,106 @@ function resetToStandby() {
     document.getElementById('botBubbleMessage').innerText = '"Hello! I can schedule an appointment, check doctor timings, or answer hospital queries. Click below to start!"';
 }
 
-// Speech Recognition Engine
-function startLiveSpeechRecognition() {
-    const transcriptDisplay = document.getElementById('liveTranscriptDisplay');
-    const statusText = document.getElementById('voiceListenStatus');
-
-    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        speechRecognitionInstance = new SpeechRecognition();
-        speechRecognitionInstance.continuous = false;
-        speechRecognitionInstance.interimResults = true;
-        speechRecognitionInstance.lang = 'en-US';
-
-        speechRecognitionInstance.onstart = function() {
-            isVoiceListening = true;
-            statusText.innerText = 'Listening to your voice... Speak now!';
-            transcriptDisplay.innerText = 'Listening...';
-        };
-
-        speechRecognitionInstance.onresult = function(event) {
-            let interim = '';
-            for (let i = event.resultIndex; i < event.results.length; ++i) {
-                interim += event.results[i][0].transcript;
-            }
-            transcriptDisplay.innerText = `"${interim}"`;
-            
-            // If final, respond
-            if (event.results[0].isFinal) {
-                respondToVoiceInput(interim);
-            }
-        };
-
-        speechRecognitionInstance.onerror = function() {
-            transcriptDisplay.innerText = 'Microphone permission unavailable. Switch to Text Mode or allow mic access.';
-            statusText.innerText = 'Mic permission needed';
-        };
-
-        speechRecognitionInstance.onend = function() {
-            isVoiceListening = false;
-        };
-
-        try {
-            speechRecognitionInstance.start();
-        } catch(e) {
-            simulateVoiceDemo();
-        }
+function updatePauseResumeUI() {
+    const btn = document.getElementById('voicePauseResumeBtn');
+    const wave = document.getElementById('soundWaveBar');
+    const stage = document.getElementById('robotStageTrigger');
+    if (!btn) return;
+    if (isUserPaused) {
+        btn.innerHTML = '<i class="bi bi-play-fill"></i> Resume';
+        wave.classList.remove('soundwave-active');
+        stage.classList.remove('robot-stage-listening');
     } else {
-        simulateVoiceDemo();
+        btn.innerHTML = '<i class="bi bi-pause-fill"></i> Pause';
+        wave.classList.add('soundwave-active');
+        stage.classList.add('robot-stage-listening');
     }
 }
 
-function simulateVoiceDemo() {
+// Speech Recognition Engine
+function startLiveSpeechRecognition() {
+    if (!isVoiceModeActive || isUserPaused || isBotSpeaking) return;
+
     const transcriptDisplay = document.getElementById('liveTranscriptDisplay');
     const statusText = document.getElementById('voiceListenStatus');
-    statusText.innerText = 'Voice speech API unsupported in this browser. Please use Text Chat mode.';
-    transcriptDisplay.innerText = 'Switch to Text Mode below to chat directly.';
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        statusText.innerHTML = '<i class="bi bi-info-circle me-1"></i>Browser mic unavailable — tap a topic below or Switch to Text';
+        transcriptDisplay.innerText = 'Voice mic requires Chrome/Edge with HTTPS. You can also tap any quick topic below!';
+        return;
+    }
+
+    stopLiveSpeechRecognition();
+    speechRecognitionInstance = new SpeechRecognition();
+    speechRecognitionInstance.continuous = false;
+    speechRecognitionInstance.interimResults = true;
+    speechRecognitionInstance.lang = 'en-IN';
+
+    speechRecognitionInstance.onstart = function() {
+        isVoiceListening = true;
+        statusText.innerHTML = '<i class="bi bi-soundwave me-1"></i>AI Listening... Speak naturally!';
+        transcriptDisplay.innerText = 'Listening...';
+    };
+
+    speechRecognitionInstance.onresult = function(event) {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+            transcript += event.results[i][0].transcript;
+        }
+        transcriptDisplay.innerText = `You: "${transcript.trim()}"`;
+
+        const lastResult = event.results[event.results.length - 1];
+        if (lastResult && lastResult.isFinal && transcript.trim()) {
+            respondToVoiceInput(transcript.trim());
+        }
+    };
+
+    speechRecognitionInstance.onerror = function(event) {
+        isVoiceListening = false;
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            statusText.innerHTML = '<i class="bi bi-mic-mute me-1 text-danger"></i>Mic permission blocked — use quick topics or Text Mode';
+            transcriptDisplay.innerText = 'Allow microphone access in your browser address bar, or tap Switch to Text below.';
+        } else if (event.error === 'no-speech' && isVoiceModeActive && !isUserPaused && !isBotSpeaking) {
+            statusText.innerHTML = '<i class="bi bi-soundwave me-1"></i>Tap Robot or Resume when ready to speak';
+        }
+    };
+
+    speechRecognitionInstance.onend = function() {
+        isVoiceListening = false;
+    };
+
+    try {
+        speechRecognitionInstance.start();
+    } catch (e) {
+        statusText.innerHTML = '<i class="bi bi-info-circle me-1"></i>Tap Robot or Switch to Text to chat';
+    }
 }
 
 function stopLiveSpeechRecognition() {
     if (speechRecognitionInstance) {
         try {
+            speechRecognitionInstance.onresult = null;
+            speechRecognitionInstance.onerror = null;
+            speechRecognitionInstance.onend = null;
             speechRecognitionInstance.stop();
-        } catch(e) {}
+        } catch (e) {}
+        speechRecognitionInstance = null;
     }
     isVoiceListening = false;
 }
 
 function toggleMicRecording() {
-    if (isVoiceListening) {
+    if (!isVoiceModeActive) return;
+    if (isVoiceListening || !isUserPaused) {
+        isUserPaused = true;
         stopLiveSpeechRecognition();
-        document.getElementById('voiceListenStatus').innerText = 'Paused. Tap microphone to resume.';
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        document.getElementById('voiceListenStatus').innerHTML = '<i class="bi bi-pause-circle me-1"></i>Paused — click AI Robot or Resume';
+        updatePauseResumeUI();
     } else {
+        isUserPaused = false;
+        updatePauseResumeUI();
         startLiveSpeechRecognition();
     }
 }
@@ -1078,12 +1132,17 @@ async function queryAssistantBackend(text, channel) {
     try {
         const resp = await fetch("{% url 'assistant_api' %}", {
             method: "POST",
+            credentials: "same-origin",
             headers: {
                 "Content-Type": "application/json",
-                "X-CSRFToken": "{{ csrf_token }}"
+                "X-CSRFToken": getCsrfToken()
             },
             body: JSON.stringify({ message: text, channel: channel })
         });
+        const contentType = resp.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) {
+            return "Unable to reach MediVoice assistant (session refresh needed). Please reload the page.";
+        }
         const data = await resp.json();
         return data.reply || "How can I assist you today?";
     } catch (e) {
@@ -1092,14 +1151,34 @@ async function queryAssistantBackend(text, channel) {
 }
 
 async function respondToVoiceInput(spokenText) {
+    stopLiveSpeechRecognition();
     const bubble = document.getElementById('botBubbleMessage');
+    const transcriptDisplay = document.getElementById('liveTranscriptDisplay');
+    const statusText = document.getElementById('voiceListenStatus');
+
+    transcriptDisplay.innerText = `You: "${spokenText}"`;
+    statusText.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Thinking...';
+
     const response = await queryAssistantBackend(spokenText, "Voice");
     bubble.innerText = `"${response}"`;
+    transcriptDisplay.innerText = `MediVoice: "${response}"`;
 
     if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        isBotSpeaking = true;
+        statusText.innerHTML = '<i class="bi bi-volume-up-fill me-1"></i>MediVoice Speaking...';
         const utterance = new SpeechSynthesisUtterance(response);
+        utterance.lang = 'en-IN';
         utterance.rate = 1.0;
+        utterance.onend = utterance.onerror = function() {
+            isBotSpeaking = false;
+            if (isVoiceModeActive && !isUserPaused) {
+                startLiveSpeechRecognition();
+            }
+        };
         window.speechSynthesis.speak(utterance);
+    } else if (isVoiceModeActive && !isUserPaused) {
+        statusText.innerHTML = '<i class="bi bi-soundwave me-1"></i>Click AI Robot to speak again';
     }
 }
 

@@ -1,5 +1,6 @@
 import json
 import re
+import secrets
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -17,7 +18,7 @@ from django.conf import settings
 from config.lookups import ensure_core_lookups
 from config.otp_service import PURPOSE_LABELS, get_resend_cooldown_remaining, issue_otp, verify_otp
 from config.pdf_utils import generate_medical_pdf
-from hospital.models import Department, HospitalFAQ, HospitalSetting
+from hospital.models import Department, DoctorAvailability, HospitalFAQ, HospitalSetting
 from notifications.models import Notification
 from patientcare.models import FollowUp, HealthReport, PatientVisit
 from security.models import AuditLog, UserSession
@@ -115,7 +116,10 @@ def login_view(request):
                 messages.info(request, f"Please verify your email with the 6-digit OTP sent to {app_user.email}.")
                 return redirect("verify_otp")
         elif app_user.account_status != "Active":
-            error = f"Account is {app_user.account_status}. Please contact hospital administrator."
+            if app_user.account_status == "Inactive" and app_user.email_verified and app_user.role.role_name in ("Doctor", "Receptionist"):
+                error = f"Your email is verified, and your {app_user.role.role_name} account is awaiting Hospital Admin approval. Once Admin approves, you can sign in."
+            else:
+                error = f"Account is {app_user.account_status}. Please contact hospital administrator."
         else:
             sent, _, mail_err = _start_otp_flow(request, app_user, "login_otp", next_step="dashboard")
             if not sent:
@@ -127,26 +131,64 @@ def login_view(request):
 
 
 def register_view(request):
-    """Public registration is strictly for Patients only (prevents staff role spoofing)."""
+    """Self-registration for Patient, Doctor, and Receptionist with Email OTP + Admin approval for staff."""
     ensure_core_lookups()
     if request.session.get("app_user_id") and request.session.get("app_user_role"):
         return _redirect_by_role(request.session.get("app_user_role"))
 
+    departments = Department.objects.filter(status="Active").order_by("department_name")
     error = ""
+    selected_role = (request.GET.get("role") or "Patient").strip()
+    if selected_role not in ("Patient", "Doctor", "Receptionist"):
+        selected_role = "Patient"
     form_data = {}
 
     if request.method == "POST":
+        selected_role = (request.POST.get("role") or "Patient").strip()
+        if selected_role not in ("Patient", "Doctor", "Receptionist"):
+            selected_role = "Patient"
+
         full_name = (request.POST.get("full_name") or "").strip()
         phone = (request.POST.get("phone") or "").strip()
         email = (request.POST.get("email") or "").strip().lower()
         password = request.POST.get("password") or ""
         confirm_password = request.POST.get("confirm_password") or ""
-        form_data = {"full_name": full_name, "phone": phone, "email": email}
+
+        dept_id = request.POST.get("department_id")
+        license_number = (request.POST.get("license_number") or "").strip()
+        qualification = (request.POST.get("qualification") or "MBBS, MD").strip()
+        specialization = (request.POST.get("specialization") or "Consultant").strip()
+        experience_years = (request.POST.get("experience_years") or "1").strip()
+        staff_id = (request.POST.get("staff_id") or "").strip()
+        designation = (request.POST.get("designation") or "Front Desk Coordinator").strip()
+
+        form_data = {
+            "full_name": full_name,
+            "phone": phone,
+            "email": email,
+            "gender": (request.POST.get("gender") or "").strip(),
+            "date_of_birth": request.POST.get("date_of_birth") or "",
+            "department_id": dept_id,
+            "license_number": license_number,
+            "qualification": qualification,
+            "specialization": specialization,
+            "experience_years": experience_years,
+            "staff_id": staff_id,
+            "designation": designation,
+        }
 
         if not full_name:
             error = "Full name is required."
         elif not re.fullmatch(r"\d{10}", phone):
             error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
+        elif not email or "@" not in email:
+            error = "Please enter a valid email address."
+        elif selected_role == "Doctor" and not license_number:
+            error = "Medical License / Registration Number is required for Doctor registration."
+        elif selected_role == "Doctor" and not dept_id:
+            error = "Please select your clinical department."
+        elif selected_role == "Receptionist" and not staff_id:
+            error = "Hospital Staff / Employee ID is required for Receptionist registration."
         elif len(password) < 8:
             error = "Password must be at least 8 characters long."
         elif password != confirm_password:
@@ -157,17 +199,26 @@ def register_view(request):
             error = "An account with this 10-digit phone number already exists."
         else:
             request.session["pending_register_data"] = {
+                "role": selected_role,
                 "full_name": full_name,
                 "phone": phone,
                 "email": email,
                 "password_hash": make_password(password),
-                "gender": (request.POST.get("gender") or "").strip() or None,
-                "date_of_birth": request.POST.get("date_of_birth") or None,
+                "gender": form_data["gender"] or None,
+                "date_of_birth": form_data["date_of_birth"] or None,
+                "department_id": int(dept_id) if (selected_role == "Doctor" and dept_id) else None,
+                "license_number": license_number,
+                "qualification": qualification,
+                "specialization": specialization,
+                "experience_years": int(experience_years or 1) if selected_role == "Doctor" else 1,
+                "staff_id": staff_id,
+                "designation": designation,
             }
+            otp_purpose = "register_verify" if selected_role == "Patient" else "staff_verify"
             sent, _, mail_err = _start_otp_flow(
                 request,
                 None,
-                "register_verify",
+                otp_purpose,
                 recipient_email=email,
                 recipient_name=full_name,
                 next_step="login",
@@ -176,10 +227,19 @@ def register_view(request):
                 request.session.pop("pending_register_data", None)
                 error = mail_err or "Could not send verification OTP to your email."
             else:
-                messages.info(request, f"A 6-digit OTP has been sent to {email}. Verify it below to complete registration.")
+                messages.info(request, f"A 6-digit OTP has been sent to {email}. Verify it below to complete your {selected_role} registration.")
                 return redirect("verify_otp")
 
-    return render(request, "register.html", {"error": error, "form_data": form_data})
+    return render(
+        request,
+        "register.html",
+        {
+            "error": error,
+            "form_data": form_data,
+            "selected_role": selected_role,
+            "departments": departments,
+        },
+    )
 
 
 def staff_register_view(request, token):
@@ -317,8 +377,8 @@ def verify_otp_view(request):
     pending_reg = request.session.get("pending_register_data")
     pending_staff = request.session.get("pending_staff_register_data")
 
-    is_pre_reg_patient = (not uid and purpose == "register_verify" and bool(pending_reg))
-    is_pre_reg_staff = (not uid and purpose == "staff_verify" and bool(pending_staff))
+    is_pre_reg_patient = (not uid and purpose in ("register_verify", "staff_verify") and bool(pending_reg))
+    is_pre_reg_staff = (not uid and purpose == "staff_verify" and bool(pending_staff) and not pending_reg)
 
     if not purpose or (not uid and not is_pre_reg_patient and not is_pre_reg_staff):
         messages.info(request, "No active OTP verification session. Please sign in or register.")
@@ -376,35 +436,97 @@ def verify_otp_view(request):
                         _clear_pending_otp(request)
                         messages.error(request, "An account with this email or phone was already registered.")
                         return redirect("register")
-                    role_obj = get_object_or_404(Role, role_name="Patient")
+                    reg_role = pending_reg.get("role", "Patient")
+                    role_obj = get_object_or_404(Role, role_name=reg_role)
+                    is_patient = (reg_role == "Patient")
                     user = User.objects.create(
                         role=role_obj,
                         full_name=pending_reg["full_name"],
                         email=pending_reg["email"],
                         phone=pending_reg["phone"],
                         password_hash=pending_reg["password_hash"],
-                        account_status="Active",
+                        account_status="Active" if is_patient else "Inactive",
                         email_verified=True,
                     )
-                    PatientProfile.objects.create(
-                        user=user,
-                        patient_code=f"PAT-{1000 + user.user_id}",
-                        gender=pending_reg.get("gender"),
-                        date_of_birth=pending_reg.get("date_of_birth"),
-                    )
+                    if is_patient:
+                        PatientProfile.objects.create(
+                            user=user,
+                            patient_code=f"PAT-{1000 + user.user_id}",
+                            gender=pending_reg.get("gender"),
+                            date_of_birth=pending_reg.get("date_of_birth"),
+                        )
+                    elif reg_role == "Doctor":
+                        dept = Department.objects.filter(department_id=pending_reg.get("department_id")).first() or Department.objects.filter(status="Active").first()
+                        lic_no = pending_reg.get("license_number", "")
+                        doc_prof = DoctorProfile.objects.create(
+                            user=user,
+                            department=dept,
+                            doctor_code=f"DOC-{100 + user.user_id}",
+                            qualification=pending_reg.get("qualification", "MBBS, MD"),
+                            specialization=pending_reg.get("specialization", "Consultant"),
+                            experience_years=int(pending_reg.get("experience_years") or 1),
+                            consultation_fee=Decimal("500"),
+                            bio=f"Medical License / Reg No: {lic_no}",
+                        )
+                        DoctorAvailability.objects.create(
+                            doctor=doc_prof,
+                            day_of_week="Monday",
+                            start_time="09:30",
+                            end_time="17:30",
+                            slot_duration_minutes=20,
+                            status="Available",
+                        )
+                        admin_u = User.objects.filter(role__role_name="Admin").first()
+                        if admin_u:
+                            Notification.objects.create(
+                                user=admin_u,
+                                notification_type="Staff Approval Required",
+                                title=f"Doctor Approval Request: {user.full_name}",
+                                message=f"Email OTP verified. License: {lic_no} ({dept.department_name}). Approve in Doctors tab.",
+                                channel="InApp",
+                                delivery_status="Sent",
+                                sent_at=timezone.now(),
+                            )
+                    else:
+                        staff_id_val = (pending_reg.get("staff_id") or "").strip()
+                        emp_code = staff_id_val[:20] if staff_id_val and not ReceptionistProfile.objects.filter(employee_code__iexact=staff_id_val[:20]).exists() else f"REC-{200 + user.user_id}"
+                        desig = pending_reg.get("designation", "Front Desk Coordinator")
+                        if staff_id_val and emp_code != staff_id_val[:20]:
+                            desig = f"{desig} (ID: {staff_id_val})"
+                        ReceptionistProfile.objects.create(
+                            user=user,
+                            employee_code=emp_code,
+                            joining_date=date.today(),
+                            designation=desig,
+                        )
+                        admin_u = User.objects.filter(role__role_name="Admin").first()
+                        if admin_u:
+                            Notification.objects.create(
+                                user=admin_u,
+                                notification_type="Staff Approval Required",
+                                title=f"Receptionist Approval Request: {user.full_name}",
+                                message=f"Email OTP verified. Staff ID: {staff_id_val or emp_code}. Approve in Receptionists tab.",
+                                channel="InApp",
+                                delivery_status="Sent",
+                                sent_at=timezone.now(),
+                            )
+
                     if token_obj:
                         token_obj.user = user
                         token_obj.save(update_fields=["user"])
                     AuditLog.objects.create(
                         user=user,
-                        action_type="PATIENT_REGISTERED_VERIFIED",
+                        action_type=f"{reg_role.upper()}_REGISTERED_VERIFIED",
                         entity_name="User",
                         entity_id=user.user_id,
-                        description=f"Patient {user.email} verified email OTP before completing registration",
+                        description=f"{reg_role} {user.email} verified email OTP" + ("" if is_patient else " (awaiting Admin approval)"),
                         ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
                     )
                     _clear_pending_otp(request)
-                    messages.success(request, "Email verified and registration completed! Please sign in.")
+                    if is_patient:
+                        messages.success(request, "Email verified and registration completed! Please sign in.")
+                    else:
+                        messages.success(request, f"Email verified! Your {reg_role} account is waiting for Hospital Admin 1-click approval before login.")
                     return redirect("login")
                 elif is_pre_reg_staff:
                     if User.objects.filter(email__iexact=pending_staff["invite_email"]).exists() or User.objects.filter(phone=pending_staff["phone"]).exists():
@@ -840,26 +962,40 @@ def download_report_pdf(request, report_id):
 
 def _match_health_guidance(q: str):
     health_rules = [
-        (("fever", "bukhar", "temperature", "viral", "chills"), "General Medicine",
-         "For mild fever: stay well hydrated (water, ORS, soups), take adequate rest, wear light clothes, and monitor temperature every 4-6 hours. Seek immediate care if fever exceeds 103 F, lasts >3 days, or comes with breathing difficulty or severe weakness."),
-        (("cold", "cough", "khansi", "jukam", "sore throat", "flu", "throat"), "General Medicine",
-         "For cold & cough: drink warm fluids/ginger-honey water, do warm saline gargles 2-3 times daily, and try steam inhalation. Consult a doctor if cough persists beyond 7 days or if you notice chest pain/shortness of breath."),
-        (("headache", "migraine", "sir dard", "sar dard", "dizzy", "dizziness"), "Neurology",
-         "For headache/migraine: rest in a quiet, dimly lit room, drink plenty of water, and limit screen strain. Consult Neurology immediately if headache is sudden/severe, or accompanied by vision changes, vomiting, or numbness."),
-        (("chest pain", "heart", "bp", "blood pressure", "hypertension", "palpitation", "breath"), "Cardiology",
-         "Heart/BP Note: Monitor blood pressure calmly while seated and avoid excess salt or exertion. URGENT: If you experience crushing chest pain, sweating, left arm/jaw pain, or severe breathlessness, visit Emergency / Cardiology immediately."),
-        (("stomach", "acidity", "gas", "pet dard", "vomit", "diarrhea", "ulcer", "digestion"), "General Medicine",
-         "For stomach/acidity issues: eat small bland meals (khichdi, curd, banana), stay hydrated with ORS, and avoid spicy/fried food or lying down right after eating. See a doctor if pain is sharp/severe or persists >24 hours."),
-        (("sugar", "diabetes", "insulin", "glucose"), "General Medicine",
-         "Diabetes Care: Track fasting and post-meal glucose regularly, follow balanced high-fiber low-sugar meals, take prescribed medicines on time, and stay physically active (30 min brisk walk daily)."),
-        (("skin", "rash", "allergy", "itching", "khujli", "acne", "eczema"), "Dermatology",
-         "Skin Care: Avoid scratching, use mild fragrance-free cleansers, and keep the area clean and dry. Consult Dermatology before applying steroid creams, or urgently if rash spreads with swelling/breathing trouble."),
-        (("bone", "joint", "knee", "back pain", "fracture", "neck", "ortho", "sprain"), "Orthopedics",
-         "Bone & Joint Care: Rest the affected joint, apply an ice pack for acute swelling (15 mins), and maintain good posture. Visit Orthopedics if there is severe swelling, inability to bear weight, or pain after injury."),
-        (("child", "baby", "kid", "pediatric", "baccha", "vaccination", "vaccine"), "Pediatrics",
-         "Child Care: Keep children well hydrated and monitor fever/activity closely. Seek Pediatrics care promptly if a young child is lethargic, refusing fluids, or has high fever/breathing fast."),
-        (("diet", "sleep", "stress", "water", "nutrition", "exercise", "health", "wellness", "healthy"), "General Medicine",
-         "Daily Wellness Tip: Drink 2.5-3L water daily, eat balanced protein + seasonal vegetables, sleep 7-8 hours consistently, and aim for 30 minutes of daily moderate movement."),
+        (("fever", "bukhar", "temperature", "viral", "chills", "body ache", "body pain"), "General Medicine",
+         "For fever & body ache: stay well hydrated (water, ORS, coconut water, warm soups), rest properly, wear light breathable clothes, and monitor temperature every 4-6 hours. Visit Emergency or General Medicine immediately if fever crosses 103 F, lasts more than 3 days, or causes severe weakness/breathing trouble."),
+        (("cold", "cough", "khansi", "jukam", "sore throat", "flu", "throat", "runny nose", "sinus", "congestion"), "General Medicine",
+         "For cold, cough & sore throat: drink warm water/ginger-tulsi tea, do warm salt-water gargles 2-3 times a day, and take steam inhalation before sleep. Consult a doctor if cough lasts over 7 days, produces yellow/green phlegm, or causes chest tightness."),
+        (("headache", "migraine", "sir dard", "sar dard", "dizzy", "dizziness", "vertigo", "chakkar"), "Neurology",
+         "For headache/migraine: rest in a quiet, dark room, hydrate well, avoid bright mobile/laptop screens, and check blood pressure if dizzy. Consult Neurology urgently if headache is sudden/severe or comes with blurred vision, vomiting, or numbness."),
+        (("chest pain", "heart", "bp", "blood pressure", "hypertension", "palpitation", "breath", "chhati"), "Cardiology",
+         "Heart & BP Guidance: Sit calmly, measure BP without excess salt/caffeine, and avoid heavy exertion. URGENT WARNING: If you feel crushing chest pain, sweating, pain radiating to left arm/jaw, or severe shortness of breath, go to Emergency / Cardiology immediately."),
+        (("stomach", "acidity", "gas", "pet dard", "vomit", "vomiting", "diarrhea", "loose motion", "ulcer", "digestion", "constipation", "nausea"), "General Medicine",
+         "For stomach pain, gas or acidity: eat light bland meals (khichdi, curd rice, banana, toast), sip ORS slowly after loose motions/vomiting, and avoid spicy/oily food or lying flat right after meals. See a doctor if pain is sharp or persists >24 hours."),
+        (("sugar", "diabetes", "insulin", "glucose", "hb1ac", "hba1c"), "General Medicine",
+         "Diabetes Management: Monitor fasting & post-meal blood sugar regularly, prefer high-fiber low-glycemic foods (whole grains, green vegetables, sprouts), never skip prescribed doses, and walk 30 minutes daily."),
+        (("thyroid", "tsh", "hypothyroid", "hyperthyroid"), "General Medicine",
+         "Thyroid Care: Take thyroid medication empty stomach at the same time daily (wait 30-45 mins before breakfast/tea) and repeat TSH profile every 3-6 months as advised by your physician."),
+        (("skin", "rash", "allergy", "itching", "khujli", "acne", "eczema", "fungal", "hair fall"), "Dermatology",
+         "Skin Care: Avoid scratching, wash gently with mild fragrance-free cleanser, keep skin dry in humid areas, and wear cotton clothes. Consult Dermatology rather than applying over-the-counter steroid creams."),
+        (("bone", "joint", "knee", "back pain", "kamar dard", "fracture", "neck", "ortho", "sprain", "arthritis", "muscle"), "Orthopedics",
+         "Bone & Joint Care: Rest the painful joint, apply an ice pack for 15 minutes on fresh swelling (or warm compress for stiffness), and keep spine posture upright. Visit Orthopedics for persistent pain, injury swelling, or difficulty walking."),
+        (("child", "baby", "kid", "pediatric", "baccha", "vaccination", "vaccine", "infant"), "Pediatrics",
+         "Child Care: Keep fluids/ORS steady and watch feeding, urine output, and activity level closely. Visit Pediatrics urgently if a child has high fever, persistent vomiting, rash, or rapid breathing."),
+        (("eye", "vision", "blurred", "red eye", "aankh"), "General Medicine",
+         "Eye Care: Do not rub irritated eyes, rinse gently with clean sterile water/lubricating drops, and limit screen glare. Consult a doctor immediately for sudden blurred vision, severe eye pain, or light sensitivity."),
+        (("ear", "kaan", "hearing", "ent", "tonsil", "nose bleed"), "General Medicine",
+         "ENT Guidance: Keep the ear dry, do not insert cotton buds or sharp objects inside the ear canal, and seek medical evaluation for persistent earache, discharge, or ringing."),
+        (("tooth", "teeth", "dental", "gum", "daant"), "General Medicine",
+         "Dental Care: Rinse gently with warm salt water, brush softly twice daily, and avoid very hot/cold or sugary foods until a dentist checks the tooth or swollen gums."),
+        (("sleep", "insomnia", "stress", "anxiety", "depression", "tension", "neend"), "Neurology",
+         "Sleep & Mental Wellness: Keep a fixed sleep schedule, avoid caffeine/screens 1 hour before bed, practice slow deep breathing (4-7-8), and speak openly with a doctor if stress or sleeplessness lasts >2 weeks."),
+        (("weakness", "tired", "fatigue", "kamzori", "vitamin", "anemia", "hemoglobin", "iron", "d3", "b12"), "General Medicine",
+         "Fatigue & Nutrition: Weakness often improves with iron-rich greens/dates, protein, Vitamin D/B12 checkups (CBC + Vitamin profile), and 7-8 hours of quality sleep. Ask your doctor for a routine blood panel if fatigue persists."),
+        (("urine", "uti", "burning", "kidney", "stone", "peshab"), "General Medicine",
+         "Urinary & Kidney Care: Drink plenty of clean water throughout the day, do not hold urine, and maintain hygiene. Visit a doctor promptly if burning urination comes with fever, chills, or lower back pain."),
+        (("diet", "water", "nutrition", "exercise", "health", "wellness", "healthy", "weight", "fitness", "bmi"), "General Medicine",
+         "Healthy Lifestyle Guide: Drink 2.5-3L water daily, fill half your plate with seasonal vegetables & salads, include daily protein (dal, paneer, eggs, sprouts), sleep 7-8 hours, and exercise 30 minutes daily."),
     ]
     for keywords, dept_name, advice in health_rules:
         if any(k in q for k in keywords):
@@ -867,10 +1003,23 @@ def _match_health_guidance(q: str):
     return None, None
 
 
+def _is_greeting_or_thanks(q: str):
+    clean = re.sub(r"[^a-z\s]", "", q).strip()
+    greetings = {"hi", "hello", "hey", "hii", "hiii", "namaste", "good morning", "good afternoon", "good evening", "hola"}
+    thanks = {"thanks", "thank you", "thankyou", "thx", "ok thanks", "okay thank you"}
+    if clean in greetings or any(clean.startswith(g + " ") for g in ("hi", "hello", "hey", "namaste")):
+        return "greet"
+    if clean in thanks or "thank" in clean:
+        return "thanks"
+    if any(p in clean for p in ("how are you", "who are you", "what can you do", "help me", "help")):
+        return "help"
+    return None
+
+
 def assistant_api(request):
-    user, redir = _require_patient_user(request)
-    if redir:
-        return JsonResponse({"reply": "Please login to use MediVoice AI Assistant."}, status=401)
+    user = _get_logged_in_user(request)
+    if not user:
+        return JsonResponse({"reply": "Your session expired. Please refresh or sign in again to continue."}, status=401)
     if request.method != "POST":
         return JsonResponse({"error": "POST required"}, status=405)
 
@@ -883,56 +1032,108 @@ def assistant_api(request):
     if channel not in ("Voice", "Text"):
         channel = "Text"
     if not text:
-        return JsonResponse({"reply": "Please share your health or hospital question so I can assist."})
+        return JsonResponse({"reply": "Please type or speak your health or hospital question so I can help."})
 
     q = text.lower()
     patient_profile = PatientProfile.objects.filter(user=user).first()
     setting = HospitalSetting.objects.first()
-    docs = DoctorProfile.objects.select_related("user", "department").filter(user__account_status="Active")
+    docs = DoctorProfile.objects.select_related("user", "department").filter(user__account_status="Active").order_by("doctor_code")
     depts = Department.objects.filter(status="Active").order_by("department_name")
 
     intent_name = "hospital_faq"
     reply = ""
 
-    # 1. Check Patient's own medical records / appointments / reports / medicines / follow-ups
-    if any(w in q for w in ("my ", "report", "pdf", "medicine", "prescription", "follow", "visit", "status")) and not any(w in q for w in ("book", "emergency")):
-        intent_name = "fetch_report"
-        appt_cnt = Appointment.objects.filter(patient=patient_profile).count() if patient_profile else 0
-        vis_cnt = PatientVisit.objects.filter(patient=patient_profile).count() if patient_profile else 0
-        fu_qs = FollowUp.objects.filter(patient=patient_profile, status__in=["Upcoming", "Due"]).order_by("followup_date") if patient_profile else []
-        rep_cnt = HealthReport.objects.filter(patient=patient_profile).count() if patient_profile else 0
-        next_fu = f" Next follow-up: {fu_qs[0].followup_date.strftime('%d %b %Y')} ({fu_qs[0].instructions})." if fu_qs else ""
-        reply = f"Your Care Summary ({user.full_name}): {appt_cnt} appointment(s), {vis_cnt} doctor visit(s)/prescription(s), {len(fu_qs)} upcoming follow-up(s), and {rep_cnt} downloadable PDF report(s). Open your Profile page to view medicines or download PDFs!{next_fu}"
+    # 1. Greetings, Thanks & Assistant Capabilities
+    conv_type = _is_greeting_or_thanks(q)
+    if conv_type == "greet":
+        reply = (
+            f"Hello {user.full_name}! Main MediVoice AI Assistant hoon. "
+            f"Aap mujhse health symptoms (fever, headache, BP, stomach, skin), available doctors & timings, ya apne appointments, medicines aur PDF reports ke baare mein pooch sakte hain."
+        )
+    elif conv_type == "thanks":
+        reply = f"You're very welcome, {user.full_name}! Take good care of your health. Ask anytime if you need help."
+    elif conv_type == "help":
+        reply = (
+            f"Hi {user.full_name}! I can help you with: "
+            f"(1) Health guidance for symptoms like fever, cough, migraine, acidity, diabetes, BP, skin or joint pain; "
+            f"(2) Live list of active hospital doctors, departments, consultation fees & OPD timings; "
+            f"(3) Your own upcoming appointments, prescribed medicines, follow-up dates & PDF lab reports."
+        )
 
-    # 2. Check General Health Questions
+    # 2. Check Patient's own medical records / appointments / reports / medicines / follow-ups
+    elif any(w in q for w in ("my ", "mera ", "meri ", "report", "pdf", "medicine", "dawai", "prescription", "follow", "visit", "status", "history")) and not any(w in q for w in ("book", "emergency")):
+        intent_name = "fetch_report"
+        if patient_profile:
+            appts = list(Appointment.objects.select_related("doctor__user", "department").filter(patient=patient_profile).order_by("-appointment_date", "-appointment_time"))
+            visits = list(PatientVisit.objects.select_related("doctor__user").filter(patient=patient_profile).order_by("-visit_date"))
+            fu_qs = list(FollowUp.objects.filter(patient=patient_profile, status__in=["Upcoming", "Due"]).order_by("followup_date"))
+            reps = list(HealthReport.objects.select_related("report_type").filter(patient=patient_profile).order_by("-report_date"))
+
+            parts = [f"Care Summary for {user.full_name}:"]
+            if appts:
+                latest_a = appts[0]
+                parts.append(f"Appointments ({len(appts)} total) — Latest: {latest_a.doctor.user.full_name} ({latest_a.department.department_name}) on {latest_a.appointment_date.strftime('%d %b %Y')} [{latest_a.status}].")
+            else:
+                parts.append("No appointments booked yet.")
+            if visits:
+                meds = ", ".join(_format_prescription_lines(visits[0].treatment_notes)[:3])
+                parts.append(f"Visits ({len(visits)}) — Last diagnosis: {visits[0].diagnosis_notes or 'Consulted'}; Rx: {meds}.")
+            if fu_qs:
+                parts.append(f"Next Follow-up: {fu_qs[0].followup_date.strftime('%d %b %Y')} ({fu_qs[0].instructions or 'Check-up'}).")
+            if reps:
+                parts.append(f"Medical Reports ({len(reps)} PDF ready, latest: {reps[0].report_title}).")
+            parts.append("Visit your Profile page to view full prescriptions or download PDFs.")
+            reply = " ".join(parts)
+        else:
+            reply = f"You are logged in as {user.full_name} ({user.role.role_name}). Visit Profile to manage your records."
+
+    # 3. Check General Health Questions (English + Hinglish)
     elif _match_health_guidance(q)[0] is not None:
         intent_name = "general_health"
         rec_dept, advice = _match_health_guidance(q)
-        dept_docs = docs.filter(department__department_name__iexact=rec_dept)
+        dept_docs = docs.filter(department__department_name__icontains=rec_dept)
         if dept_docs.exists():
             doc_str = ", ".join(f"{d.user.full_name} (Fee ₹{d.consultation_fee or 500})" for d in dept_docs[:3])
-            reply = f"{advice} Recommended Department: {rec_dept}. Available specialist(s): {doc_str}. (Note: For accurate diagnosis, always consult our doctor.)"
+            reply = f"{advice} Recommended Department: {rec_dept}. Available specialist(s): {doc_str}. You can book an appointment from Profile -> Book Appointment."
         else:
-            reply = f"{advice} Recommended Department: {rec_dept}. You can book an appointment with a specialist in your Profile."
+            reply = f"{advice} Recommended Department: {rec_dept}. You can book an appointment from your Profile page."
 
-    # 3. Appointment Booking queries
+    # 4. Specific Department or Doctor Name Match
+    elif any(d.department_name.lower() in q for d in depts) or any(doc.user.full_name.lower().replace("dr.", "").strip() in q for doc in docs if len(doc.user.full_name.strip()) > 3):
+        intent_name = "doctor_timings"
+        matched_dept = next((d for d in depts if d.department_name.lower() in q), None)
+        matched_docs = docs.filter(department=matched_dept) if matched_dept else [
+            doc for doc in docs if doc.user.full_name.lower().replace("dr.", "").strip() in q
+        ]
+        if matched_docs:
+            doc_summaries = []
+            for d in list(matched_docs)[:5]:
+                avail = DoctorAvailability.objects.filter(doctor=d, status="Available").first()
+                slot_txt = f"{avail.day_of_week} {avail.start_time.strftime('%I:%M %p')}-{avail.end_time.strftime('%I:%M %p')}" if avail else "Standard OPD hours"
+                doc_summaries.append(f"{d.user.full_name} ({d.department.department_name}, {d.specialization}, Fee ₹{d.consultation_fee or 500}, {slot_txt})")
+            reply = "Matching Specialist(s): " + " | ".join(doc_summaries) + ". Book directly from Profile -> Book Appointment!"
+        else:
+            reply = f"{matched_dept.department_name} department is active ({matched_dept.description or 'Specialist Wing'}). Approved doctors will appear here once onboarded."
+
+    # 5. Appointment Booking queries
     elif any(w in q for w in ("book", "appointment", "schedule", "slot")):
         intent_name = "book_appointment"
         if docs.exists():
-            doc_names = ", ".join(f"{d.user.full_name} ({d.department.department_name})" for d in docs[:5])
-            reply = f"You can book an appointment anytime from Profile -> Book Appointment! Registered doctors: {doc_names}."
+            doc_names = ", ".join(f"{d.user.full_name} ({d.department.department_name}, ₹{d.consultation_fee or 500})" for d in docs[:5])
+            reply = f"You can book an appointment anytime from Profile -> Book Appointment! Available doctors: {doc_names}."
         else:
-            reply = "You can book appointments from your Profile page once doctors register on MediVoice AI."
+            reply = "You can request appointments from your Profile -> Book Appointment tab once doctors are approved and active."
 
-    # 4. Hospital Departments, Doctors, Timings, Contact, Emergency
-    elif any(w in q for w in ("hospital", "department", "doctor", "specialist", "timing", "time", "hour", "emergency", "address", "contact", "phone", "service", "location", "fee")):
+    # 6. Hospital Departments, Doctors, Timings, Contact, Emergency
+    elif any(w in q for w in ("hospital", "department", "doctor", "specialist", "timing", "time", "hour", "emergency", "address", "contact", "phone", "service", "location", "fee", "fees", "ambulance")):
         intent_name = "doctor_timings"
         hosp_name = setting.hospital_name if setting else "MediVoice AI Hospital"
         hours = f"{setting.opening_time.strftime('%I:%M %p')} - {setting.closing_time.strftime('%I:%M %p')} ({setting.working_days or 'Mon-Sat'})" if setting and setting.opening_time and setting.closing_time else "Mon-Sat OPD Hours (Emergency 24/7)"
         emerg = setting.emergency_contact if setting and setting.emergency_contact else (setting.contact_number if setting and setting.contact_number else "Visit Contact Us page")
         dept_list = ", ".join(d.department_name for d in depts)
-        doc_list = ", ".join(f"{d.user.full_name} ({d.department.department_name}, ₹{d.consultation_fee or 500})" for d in docs[:5]) if docs.exists() else "No doctors registered yet"
-        reply = f"{hosp_name} | OPD: {hours} | Emergency: {emerg}. Departments: {dept_list}. Doctors: {doc_list}."
+        doc_list = ", ".join(f"{d.user.full_name} ({d.department.department_name}, ₹{d.consultation_fee or 500})" for d in docs[:5]) if docs.exists() else "No doctors active yet"
+        addr = f" Address: {setting.hospital_address}." if setting and setting.hospital_address else ""
+        reply = f"{hosp_name} | OPD: {hours} | Emergency: {emerg}.{addr} Departments: {dept_list}. Doctors: {doc_list}."
 
     else:
         # Match Hospital FAQs dynamically
@@ -946,14 +1147,14 @@ def assistant_api(request):
             reply = matched_faq.answer
         else:
             reply = (
-                f"Hello {user.full_name}! I can answer normal health questions (fever, headache, BP, stomach, skin, diet, etc.) "
-                f"AND all hospital queries (departments, doctors, timings, emergency info, or your medicines, follow-ups & PDF reports). What would you like to ask?"
+                f"I didn't fully catch '{text}', {user.full_name}. "
+                f"You can ask me about symptoms (e.g. 'I have fever and headache'), hospital timings & emergency number, doctors/departments, or 'Show my appointments & reports'."
             )
 
     session = AssistantSession.objects.filter(user=user, channel=channel, session_status="Active").first()
     if not session:
         session = AssistantSession.objects.create(
-            session_code=f"SES-{user.user_id}-{int(timezone.now().timestamp())}",
+            session_code=f"SES-{user.user_id}-{channel[:1]}-{secrets.token_hex(4)}",
             user=user,
             channel=channel,
             session_status="Active",
