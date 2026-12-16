@@ -6,13 +6,14 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.core import signing
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives, send_mail
 from django.db.models import Avg, Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 
 from accounts.models import (
     DoctorProfile,
@@ -28,7 +29,93 @@ from config.otp_service import issue_otp, verify_otp
 from hospital.models import Department, DoctorAvailability, HospitalFAQ, HospitalSetting
 from notifications.models import Feedback, Notification
 from patientcare.models import FollowUp, HealthReport, HealthReportType, PatientVisit
-from security.models import AuditLog, PasswordResetToken
+from security.models import AuditLog, PasswordResetToken, UserSession
+
+
+def _send_and_record_staff_invite(request, admin_user, inv_role, inv_email, inv_name="", dept_id_int=0):
+    dept_obj = Department.objects.filter(department_id=dept_id_int).first() if (inv_role == "Doctor" and dept_id_int) else None
+    payload = {"role": inv_role, "email": inv_email}
+    if inv_role == "Doctor" and dept_id_int:
+        payload["dept_id"] = dept_id_int
+    token = signing.dumps(payload, salt="medivoice-staff-invite-v1")
+    invite_link = request.build_absolute_uri(reverse("root")) + f"?invite={token}"
+    invite_code = "MV-" + "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
+
+    PasswordResetToken.objects.filter(
+        user__isnull=True, purpose__startswith="inv:", target_email__iexact=inv_email, is_used=False
+    ).update(is_used=True)
+    PasswordResetToken.objects.create(
+        user=None,
+        token_hash=make_password(invite_code),
+        purpose=f"inv:{inv_role}:{dept_id_int}",
+        target_email=inv_email,
+        attempt_count=0,
+        is_blocked=False,
+        last_sent_at=timezone.now(),
+        expires_at=timezone.now() + timedelta(days=7),
+        is_used=False,
+    )
+
+    dept_line = f"Department: {dept_obj.department_name}\n" if dept_obj else ""
+    dept_html = f"<p style='margin:4px 0;'><strong>Department:</strong> {escape(dept_obj.department_name)}</p>" if dept_obj else ""
+    greet = inv_name or inv_role
+    email_sent = False
+    email_err = ""
+    text_body = (
+        f"Hello {greet},\n\n"
+        f"Hospital Admin has invited you to register as a verified {inv_role} on MediVoice AI.\n"
+        f"{dept_line}"
+        f"Registered Email: {inv_email}\n\n"
+        f"Option 1 - Click your Invitation Link:\n{invite_link}\n\n"
+        f"Option 2 - Use Invitation Code on MediVoice AI (Register -> Have Staff Invitation?):\n"
+        f"Invitation Code: {invite_code}\n\n"
+        f"This invitation is single-use, valid for 7 days, and locked to {inv_email}.\n\n"
+        f"- MediVoice AI Hospital Administration"
+    )
+    html_body = (
+        f"<div style='font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:14px;background:#ffffff;'>"
+        f"<h2 style='color:#087f8c;margin-top:0;'>MediVoice AI &mdash; Official {escape(inv_role)} Invitation</h2>"
+        f"<p>Hello <strong>{escape(greet)}</strong>,</p>"
+        f"<p>Hospital Admin has invited you to complete your verified <strong>{escape(inv_role)}</strong> registration on MediVoice AI.</p>"
+        f"<div style='background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:14px;margin:16px 0;'>"
+        f"{dept_html}"
+        f"<p style='margin:4px 0;'><strong>Invited Email:</strong> {escape(inv_email)}</p>"
+        f"<p style='margin:8px 0 0;'><strong>Invitation Code:</strong> <span style='display:inline-block;background:#0f172a;color:#ffffff;padding:4px 12px;border-radius:6px;font-size:16px;letter-spacing:1px;'>{escape(invite_code)}</span></p>"
+        f"</div>"
+        f"<p style='margin:18px 0;'><a href='{escape(invite_link)}' style='display:inline-block;background:#087f8c;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px;'>Complete {escape(inv_role)} Registration &rarr;</a></p>"
+        f"<p style='font-size:12px;color:#64748b;'>Or open MediVoice AI &rarr; Register &rarr; <strong>Have Staff Invitation?</strong> and enter your email + code <strong>{escape(invite_code)}</strong>.</p>"
+        f"<p style='font-size:12px;color:#94a3b8;margin-bottom:0;'>Single-use link &bull; Valid for 7 days &bull; Locked to {escape(inv_email)}</p>"
+        f"</div>"
+    )
+
+    try:
+        if not settings.EMAIL_HOST_PASSWORD and settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
+            email_err = "EMAIL_HOST_PASSWORD is not set in local/server environment."
+        else:
+            msg_obj = EmailMultiAlternatives(
+                subject=f"MediVoice AI - Official {inv_role} Registration Invitation ({invite_code})",
+                body=text_body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[inv_email],
+            )
+            msg_obj.attach_alternative(html_body, "text/html")
+            msg_obj.send(fail_silently=False)
+            email_sent = True
+    except Exception as mail_exc:
+        email_err = str(mail_exc)
+
+    request.session["last_staff_invite"] = {
+        "role": inv_role,
+        "name": inv_name or inv_email,
+        "email": inv_email,
+        "code": invite_code,
+        "link": invite_link,
+        "internal_path": reverse("staff_register", args=[token]),
+        "email_sent": email_sent,
+        "email_err": email_err,
+    }
+    _log_audit(admin_user, "STAFF_INVITE_SENT", "PasswordResetToken", None, f"Issued {inv_role} invitation to {inv_email} (email_sent={email_sent})", request)
+    return email_sent, email_err, invite_code
 
 
 def _get_admin_user(request):
@@ -349,73 +436,26 @@ def admin_dashboard(request):
                     messages.error(request, f"Email {inv_email} is already registered on MediVoice AI.")
                 else:
                     dept_id_int = int(inv_dept) if (inv_role == "Doctor" and inv_dept) else 0
-                    dept_obj = Department.objects.filter(department_id=dept_id_int).first() if dept_id_int else None
-                    payload = {"role": inv_role, "email": inv_email}
-                    if inv_role == "Doctor" and dept_id_int:
-                        payload["dept_id"] = dept_id_int
-                    token = signing.dumps(payload, salt="medivoice-staff-invite-v1")
-                    invite_link = request.build_absolute_uri(reverse("root")) + f"?invite={token}"
-                    invite_code = "MV-" + "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
-
-                    PasswordResetToken.objects.filter(
-                        user__isnull=True, purpose__startswith="inv:", target_email__iexact=inv_email, is_used=False
-                    ).update(is_used=True)
-                    PasswordResetToken.objects.create(
-                        user=None,
-                        token_hash=make_password(invite_code),
-                        purpose=f"inv:{inv_role}:{dept_id_int}",
-                        target_email=inv_email,
-                        attempt_count=0,
-                        is_blocked=False,
-                        last_sent_at=timezone.now(),
-                        expires_at=timezone.now() + timedelta(days=7),
-                        is_used=False,
+                    email_sent, email_err, invite_code = _send_and_record_staff_invite(
+                        request, admin_user, inv_role, inv_email, inv_name=inv_name, dept_id_int=dept_id_int
                     )
-
-                    dept_line = f"Department: {dept_obj.department_name}\n" if dept_obj else ""
-                    greet = inv_name or inv_role
-                    email_sent = False
-                    email_err = ""
-                    try:
-                        if not settings.EMAIL_HOST_PASSWORD and settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
-                            email_err = "EMAIL_HOST_PASSWORD is not set in server environment."
-                        else:
-                            send_mail(
-                                f"MediVoice AI - Official {inv_role} Registration Invitation",
-                                (
-                                    f"Hello {greet},\n\n"
-                                    f"Hospital Admin has invited you to register as a verified {inv_role} on MediVoice AI.\n"
-                                    f"{dept_line}"
-                                    f"Registered Email: {inv_email}\n\n"
-                                    f"Option 1 — Click your direct Invitation Link:\n{invite_link}\n\n"
-                                    f"Option 2 — Enter this Invitation Code on MediVoice AI -> Register -> Staff Invitation:\n"
-                                    f"Invitation Code: {invite_code}\n\n"
-                                    f"This invitation is single-use, valid for 7 days, and locked to {inv_email}.\n\n"
-                                    f"— MediVoice AI Hospital Administration"
-                                ),
-                                settings.DEFAULT_FROM_EMAIL,
-                                [inv_email],
-                                fail_silently=False,
-                            )
-                            email_sent = True
-                    except Exception as mail_exc:
-                        email_err = str(mail_exc)
-
-                    request.session["last_staff_invite"] = {
-                        "role": inv_role,
-                        "name": inv_name or inv_email,
-                        "email": inv_email,
-                        "code": invite_code,
-                        "link": invite_link,
-                        "internal_path": reverse("staff_register", args=[token]),
-                        "email_sent": email_sent,
-                        "email_err": email_err,
-                    }
-                    _log_audit(admin_user, "STAFF_INVITE_SENT", "PasswordResetToken", None, f"Issued {inv_role} invitation to {inv_email} (email_sent={email_sent})", request)
                     if email_sent:
-                        messages.success(request, f"{inv_role} invitation generated and emailed to {inv_email}!")
+                        messages.success(request, f"{inv_role} invitation email & code ({invite_code}) sent to {inv_email}!")
                     else:
-                        messages.warning(request, f"{inv_role} invitation generated for {inv_email}, but email failed ({email_err}). You can share the link/code shown above.")
+                        messages.warning(request, f"{inv_role} invitation generated for {inv_email} (Code: {invite_code}), but email failed ({email_err}).")
+
+            elif action == "resend_staff_invite":
+                tok = get_object_or_404(PasswordResetToken, reset_id=request.POST.get("invite_id"), purpose__startswith="inv:")
+                parts = tok.purpose.split(":", 2)
+                inv_role = parts[1] if len(parts) >= 2 else "Doctor"
+                dept_id_int = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
+                email_sent, email_err, invite_code = _send_and_record_staff_invite(
+                    request, admin_user, inv_role, tok.target_email, dept_id_int=dept_id_int
+                )
+                if email_sent:
+                    messages.success(request, f"Fresh {inv_role} invitation email & code ({invite_code}) resent to {tok.target_email}!")
+                else:
+                    messages.warning(request, f"Resend generated new code {invite_code}, but email failed ({email_err}).")
 
             elif action == "revoke_staff_invite":
                 tok = get_object_or_404(PasswordResetToken, reset_id=request.POST.get("invite_id"), purpose__startswith="inv:")
@@ -449,10 +489,33 @@ def admin_dashboard(request):
 
             elif action == "update_admin_profile":
                 if admin_user:
-                    admin_user.full_name = request.POST.get("full_name", admin_user.full_name).strip()
-                    admin_user.phone = request.POST.get("phone", admin_user.phone).strip()
-                    admin_user.save()
-                    messages.success(request, "Admin profile updated. Use Change Verified Email to update your email via OTP.")
+                    new_name = (request.POST.get("full_name") or admin_user.full_name).strip()
+                    new_phone = (request.POST.get("phone") or admin_user.phone).strip()
+                    if not re.fullmatch(r"\d{10}", new_phone):
+                        messages.error(request, "Phone number must be exactly 10 digits (numbers 0-9 only).")
+                    else:
+                        admin_user.full_name = new_name
+                        admin_user.phone = new_phone
+                        admin_user.save()
+                        request.session["app_user_name"] = admin_user.full_name
+                        _log_audit(admin_user, "PROFILE_UPDATED", "User", admin_user.user_id, "Admin updated personal profile details", request)
+                        messages.success(request, "Admin profile updated successfully.")
+
+            elif action == "change_admin_password":
+                cur_pwd = request.POST.get("current_password") or ""
+                new_pwd = request.POST.get("new_password") or ""
+                conf_pwd = request.POST.get("confirm_password") or ""
+                if not check_password(cur_pwd, admin_user.password_hash):
+                    messages.error(request, "Current password is incorrect.")
+                elif len(new_pwd) < 8:
+                    messages.error(request, "New password must be at least 8 characters long.")
+                elif new_pwd != conf_pwd:
+                    messages.error(request, "New passwords do not match.")
+                else:
+                    admin_user.password_hash = make_password(new_pwd)
+                    admin_user.save(update_fields=["password_hash", "updated_at"])
+                    _log_audit(admin_user, "PASSWORD_CHANGED", "User", admin_user.user_id, "Admin updated account password", request)
+                    messages.success(request, "Admin password changed successfully!")
 
         except Exception as exc:
             messages.error(request, f"Action failed: {exc}")
@@ -740,11 +803,17 @@ def admin_dashboard(request):
         )
         .order_by("-created_at")
     )
+    doctor_invites = [inv for inv in pending_invites if inv.purpose.startswith("inv:Doctor")]
+    receptionist_invites = [inv for inv in pending_invites if inv.purpose.startswith("inv:Receptionist")]
+    admin_sessions = UserSession.objects.filter(user=admin_user).order_by("-login_at")[:5]
 
     context = {
         "admin_user": admin_user,
         "last_staff_invite": last_staff_invite,
         "pending_invites": pending_invites,
+        "doctor_invites": doctor_invites,
+        "receptionist_invites": receptionist_invites,
+        "admin_sessions": admin_sessions,
         "pending_staff": pending_staff,
         "pending_staff_count": pending_staff.count(),
         "active_tab": active_tab,

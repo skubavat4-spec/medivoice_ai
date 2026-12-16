@@ -961,6 +961,8 @@ def download_visit_pdf(request, visit_id):
 
 
 def download_report_pdf(request, report_id):
+    import mimetypes
+    import os
     cur_user = _get_logged_in_user(request)
     if not cur_user:
         return redirect("login")
@@ -973,6 +975,19 @@ def download_report_pdf(request, report_id):
     else:
         return redirect("login")
 
+    # Serve original uploaded file (PDF, image, doc, etc.) if available on disk or embedded
+    mime_emb, bytes_emb = rep.embedded_file_tuple()
+    if bytes_emb:
+        resp = HttpResponse(bytes_emb, content_type=mime_emb)
+        resp["Content-Disposition"] = f'attachment; filename="{rep.file_name or f"report_{rep.report_id}"}"'
+        return resp
+    if rep.file_path and os.path.isfile(rep.file_path):
+        guessed_mime = mimetypes.guess_type(rep.file_name or rep.file_path)[0] or "application/octet-stream"
+        with open(rep.file_path, "rb") as f:
+            resp = HttpResponse(f.read(), content_type=guessed_mime)
+        resp["Content-Disposition"] = f'attachment; filename="{rep.file_name or os.path.basename(rep.file_path)}"'
+        return resp
+
     lines = [
         f"Report Title: {rep.report_title}",
         f"Report Category: {rep.report_type.type_name}",
@@ -983,7 +998,7 @@ def download_report_pdf(request, report_id):
         f"Status: {rep.file_type}",
         "------------------------------------------------------------------",
         "DIAGNOSTIC FINDINGS & DOCTOR REMARKS:",
-        rep.description or "No additional clinical notes.",
+        rep.clean_description or "No additional clinical notes.",
     ]
     pdf_bytes = generate_medical_pdf(f"Medical Report: {rep.report_title}", f"Category: {rep.report_type.type_name}", lines)
     resp = HttpResponse(pdf_bytes, content_type="application/pdf")

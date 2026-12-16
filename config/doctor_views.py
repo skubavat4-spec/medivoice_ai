@@ -1,4 +1,6 @@
+import base64
 import json
+import mimetypes
 import os
 import re
 import tempfile
@@ -21,6 +23,15 @@ from hospital.models import DoctorAvailability, DoctorLeave
 from notifications.models import Notification
 from patientcare.models import FollowUp, HealthReport, HealthReportType, PatientVisit
 from security.models import AuditLog
+
+
+def _get_reports_dir():
+    if "VERCEL" in os.environ:
+        path = os.path.join(tempfile.gettempdir(), "medivoice_reports")
+    else:
+        path = os.path.join(str(settings.BASE_DIR), "media", "reports")
+    os.makedirs(path, exist_ok=True)
+    return path
 
 
 def _redirect_by_role(role_name):
@@ -235,29 +246,103 @@ def doctor_dashboard(request):
                 rtype = get_object_or_404(HealthReportType, report_type_id=request.POST.get("report_type_id"))
                 title = (request.POST.get("report_title") or "").strip()
                 desc = (request.POST.get("description") or "").strip()
+                send_to_admin = request.POST.get("send_to_admin") == "on"
+                uploaded = request.FILES.get("report_file")
+
+                fname = f"report_{pat.patient_code.lower()}.pdf"
+                fpath = "/reports/"
+                ftype = "Completed PDF"
+                fsize = 24000
+                final_desc = desc
+
+                if uploaded:
+                    if uploaded.size > 4 * 1024 * 1024:
+                        messages.error(request, "Uploaded report file must be 4 MB or smaller.")
+                        return redirect(f"{reverse('doctor_dashboard')}?tab=medical-reports")
+                    raw_bytes = uploaded.read()
+                    safe_name = os.path.basename(uploaded.name).replace(" ", "_")
+                    ext = os.path.splitext(safe_name)[1].lower().lstrip(".")
+                    mime = uploaded.content_type or mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
+                    disk_name = f"rep_{pat.patient_id}_{int(timezone.now().timestamp())}_{safe_name}"
+                    disk_path = os.path.join(_get_reports_dir(), disk_name)
+                    with open(disk_path, "wb") as f:
+                        f.write(raw_bytes)
+                    fname = safe_name
+                    fpath = disk_path[:495]
+                    ftype = f"{ext.upper()} File" if ext else "Uploaded File"
+                    fsize = len(raw_bytes)
+                    if len(raw_bytes) <= 2_500_000:
+                        b64_payload = base64.b64encode(raw_bytes).decode("ascii")
+                        final_desc = f"{desc}\n__MV_FILE__:{mime}:{b64_payload}".strip()
+
                 rep = HealthReport.objects.create(
                     patient=pat,
                     report_type=rtype,
                     uploaded_by=doc_user,
                     report_title=title,
-                    file_name=f"report_{pat.patient_code.lower()}.pdf",
-                    file_path="/reports/",
-                    file_type="Completed PDF",
-                    file_size_bytes=24000,
+                    file_name=fname,
+                    file_path=fpath,
+                    file_type=ftype,
+                    file_size_bytes=fsize,
                     report_date=today,
-                    description=desc,
+                    description=final_desc,
                     visibility_status="Active",
                 )
                 Notification.objects.create(
                     user=pat.user,
                     notification_type="New Medical Report",
                     title=f"Medical Report Available: {title}",
-                    message=f"{rtype.type_name} uploaded by {doc_user.full_name}. Download PDF in Profile.",
+                    message=f"{rtype.type_name} ({fname}) uploaded by {doc_user.full_name}. Download in Profile.",
                     channel="InApp",
                     delivery_status="Sent",
                     sent_at=timezone.now(),
                 )
-                messages.success(request, f"Medical report '{rep.report_title}' saved.")
+                if send_to_admin:
+                    admin_u = User.objects.filter(role__role_name="Admin").first()
+                    if admin_u:
+                        Notification.objects.create(
+                            user=admin_u,
+                            notification_type="Doctor Report Submitted",
+                            title=f"Report Sent by {doc_user.full_name}: {title}",
+                            message=f"Patient: {pat.user.full_name} ({pat.patient_code}) | File: {fname} ({ftype}) | Open Medical Reports to download.",
+                            channel="InApp",
+                            delivery_status="Sent",
+                            sent_at=timezone.now(),
+                        )
+                    AuditLog.objects.create(
+                        user=doc_user,
+                        action_type="REPORT_SENT_TO_ADMIN",
+                        entity_name="HealthReport",
+                        entity_id=rep.report_id,
+                        description=f"{doc_user.full_name} uploaded & sent {fname} for {pat.user.full_name} to Admin",
+                        ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
+                    )
+                    messages.success(request, f"Medical report '{rep.report_title}' uploaded & sent to Admin!")
+                else:
+                    messages.success(request, f"Medical report '{rep.report_title}' saved.")
+
+            elif action == "send_report_to_admin":
+                rep = get_object_or_404(HealthReport, report_id=request.POST.get("report_id"))
+                admin_u = User.objects.filter(role__role_name="Admin").first()
+                if admin_u:
+                    Notification.objects.create(
+                        user=admin_u,
+                        notification_type="Doctor Report Submitted",
+                        title=f"Report Sent by {doc_user.full_name}: {rep.report_title}",
+                        message=f"Patient: {rep.patient.user.full_name} ({rep.patient.patient_code}) | File: {rep.file_name} | Open Medical Reports to download.",
+                        channel="InApp",
+                        delivery_status="Sent",
+                        sent_at=timezone.now(),
+                    )
+                AuditLog.objects.create(
+                    user=doc_user,
+                    action_type="REPORT_SENT_TO_ADMIN",
+                    entity_name="HealthReport",
+                    entity_id=rep.report_id,
+                    description=f"{doc_user.full_name} sent report '{rep.report_title}' ({rep.file_name}) to Admin",
+                    ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
+                )
+                messages.success(request, f"Report '{rep.report_title}' sent to Hospital Admin!")
 
             # 4. Lab Test Requests (Stored cleanly in HealthReport + Notification — 25 tables only!)
             elif action == "request_lab_test":
@@ -557,7 +642,7 @@ def doctor_dashboard(request):
                 "title": r.report_title,
                 "type": r.report_type.type_name,
                 "date": r.report_date.strftime("%d %b %Y") if r.report_date else "-",
-                "desc": r.description or "-",
+                "desc": r.clean_description or "-",
             }
             for r in all_reports if r.patient_id == pat.patient_id
         ]
@@ -601,10 +686,13 @@ def doctor_dashboard(request):
         "appt_status": {"labels": ["Confirmed", "Pending", "Completed", "Cancelled"], "counts": appt_status_counts},
     }
 
+    all_active_patients = PatientProfile.objects.select_related("user").filter(user__account_status="Active").order_by("user__full_name")
+
     context = {
         "doc_user": doc_user,
         "doctor_profile": doctor_profile,
         "active_tab": active_tab,
+        "all_active_patients": all_active_patients,
         "today_date": today,
         "schedule_date": schedule_date,
         "schedule_date_str": schedule_date.strftime("%Y-%m-%d"),

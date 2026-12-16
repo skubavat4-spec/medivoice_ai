@@ -159,10 +159,10 @@
                                 <td class="fw-bold">{{ r.report_title }}</td>
                                 <td><span class="badge bg-primary bg-opacity-10 text-primary">{{ r.report_type.type_name }}</span></td>
                                 <td>{{ r.report_date|date:"d M Y"|default:"-" }}</td>
-                                <td><small class="text-muted">{{ r.description|default:"Clinical diagnostic report"|truncatechars:60 }}</small></td>
+                                <td><small class="text-muted">{{ r.clean_description|default:"Clinical diagnostic report"|truncatechars:60 }}</small></td>
                                 <td>
                                     <a href="{% url 'download_report_pdf' r.report_id %}" class="btn btn-sm btn-danger rounded-3">
-                                        <i class="bi bi-download me-1"></i> Download PDF
+                                        <i class="bi bi-download me-1"></i> Download
                                     </a>
                                 </td>
                             </tr>

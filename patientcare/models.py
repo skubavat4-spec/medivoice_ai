@@ -136,6 +136,29 @@ class HealthReport(models.Model):
     class Meta:
         db_table = "health_reports"
 
+    _FILE_MARKER = "\n__MV_FILE__:"
+
+    @property
+    def clean_description(self):
+        raw = self.description or ""
+        if self._FILE_MARKER in raw:
+            return raw.split(self._FILE_MARKER, 1)[0].strip()
+        return raw
+
+    def embedded_file_tuple(self):
+        import base64
+        raw = self.description or ""
+        if self._FILE_MARKER not in raw:
+            return None, None
+        payload = raw.split(self._FILE_MARKER, 1)[1].strip()
+        if ":" not in payload:
+            return None, None
+        mime, b64_data = payload.split(":", 1)
+        try:
+            return mime.strip() or "application/octet-stream", base64.b64decode(b64_data.encode("ascii"))
+        except Exception:
+            return None, None
+
     def __str__(self):
         return self.report_title
 

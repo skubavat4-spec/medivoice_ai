@@ -396,6 +396,9 @@
         <button class="sidebar-link" data-section="analytics" onclick="switchSection('analytics')">
             <span class="link-left"><i class="bi bi-bar-chart-line-fill"></i> Reports &amp; Analytics</span>
         </button>
+        <button class="sidebar-link" data-section="profile" onclick="switchSection('profile')">
+            <span class="link-left"><i class="bi bi-person-badge-fill"></i> My Profile</span>
+        </button>
         <button class="sidebar-link" data-section="settings" onclick="switchSection('settings')">
             <span class="link-left"><i class="bi bi-gear-fill"></i> Settings</span>
         </button>
@@ -441,14 +444,28 @@
                 {% endif %}
             </button>
 
-            <div class="d-flex align-items-center gap-2 ps-2 border-start cursor-pointer" style="cursor:pointer;" onclick="switchSection('settings')">
-                <div class="rounded-circle bg-teal-soft fw-bold d-flex align-items-center justify-content-center" style="width:36px;height:36px;font-size:0.85rem;">
-                    {{ admin_user.full_name|slice:":1"|default:"A" }}
-                </div>
-                <div class="d-none d-xl-block lh-sm">
-                    <div class="fw-bold" style="font-size:0.84rem;">{{ admin_user.full_name|default:"Admin User" }}</div>
-                    <small class="text-muted" style="font-size:0.72rem;">Hospital Administrator</small>
-                </div>
+            <div class="dropdown ps-2 border-start">
+                <button class="btn btn-light border-0 bg-transparent d-flex align-items-center gap-2 p-1 rounded-pill" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <div class="rounded-circle text-white fw-bold d-flex align-items-center justify-content-center shadow-sm" style="width:36px;height:36px;font-size:0.88rem;background:linear-gradient(135deg,#087f8c,#102a43);">
+                        {{ admin_user.full_name|slice:":1"|default:"A" }}
+                    </div>
+                    <div class="d-none d-xl-block text-start lh-sm">
+                        <div class="fw-bold text-dark" style="font-size:0.84rem;">{{ admin_user.full_name|default:"Admin User" }}</div>
+                        <small class="text-muted" style="font-size:0.72rem;">Hospital Administrator</small>
+                    </div>
+                    <i class="bi bi-chevron-down small text-muted ms-1 d-none d-xl-inline"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 p-2" style="min-width:240px;">
+                    <li class="px-3 py-2 border-bottom mb-1">
+                        <div class="fw-bold small text-dark">{{ admin_user.full_name }}</div>
+                        <div class="text-muted text-truncate" style="font-size:0.74rem;">{{ admin_user.email }}</div>
+                        <span class="badge bg-success-subtle text-success mt-1" style="font-size:0.65rem;"><i class="bi bi-patch-check-fill me-1"></i>Verified Admin</span>
+                    </li>
+                    <li><button class="dropdown-item rounded-3 small py-2 fw-semibold" onclick="switchSection('profile')"><i class="bi bi-person-circle text-primary me-2"></i>My Admin Profile</button></li>
+                    <li><button class="dropdown-item rounded-3 small py-2 fw-semibold" onclick="switchSection('settings')"><i class="bi bi-gear text-secondary me-2"></i>Hospital Settings</button></li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li><a class="dropdown-item rounded-3 small py-2 fw-semibold text-danger" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right me-2"></i>Sign Out</a></li>
+                </ul>
             </div>
         </div>
     </header>
@@ -1059,6 +1076,34 @@
                 </div>
             </div>
 
+            {% if doctor_invites %}
+            <div class="dash-card p-3 mb-3 border-start border-4 border-info">
+                <div class="fw-bold small text-dark mb-2"><i class="bi bi-envelope-paper-fill text-info me-1"></i> Pending Doctor Invitations ({{ doctor_invites|length }})</div>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for inv in doctor_invites %}
+                    <div class="border rounded-3 px-3 py-2 bg-light d-flex align-items-center gap-2 small">
+                        <span class="fw-semibold">{{ inv.target_email }}</span>
+                        <small class="text-muted">(exp {{ inv.expires_at|date:"d M" }})</small>
+                        <form method="POST" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="resend_staff_invite">
+                            <input type="hidden" name="invite_id" value="{{ inv.reset_id }}">
+                            <input type="hidden" name="redirect_tab" value="doctors">
+                            <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2">Resend Email</button>
+                        </form>
+                        <form method="POST" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="revoke_staff_invite">
+                            <input type="hidden" name="invite_id" value="{{ inv.reset_id }}">
+                            <input type="hidden" name="redirect_tab" value="doctors">
+                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">Revoke</button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
             <div class="dash-card overflow-hidden">
                 <div class="table-responsive">
                     <table class="table table-hover mb-0 searchable-table">
@@ -1157,6 +1202,34 @@
                     </button>
                 </div>
             </div>
+
+            {% if receptionist_invites %}
+            <div class="dash-card p-3 mb-3 border-start border-4 border-success">
+                <div class="fw-bold small text-dark mb-2"><i class="bi bi-envelope-paper-fill text-success me-1"></i> Pending Receptionist Invitations ({{ receptionist_invites|length }})</div>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for inv in receptionist_invites %}
+                    <div class="border rounded-3 px-3 py-2 bg-light d-flex align-items-center gap-2 small">
+                        <span class="fw-semibold">{{ inv.target_email }}</span>
+                        <small class="text-muted">(exp {{ inv.expires_at|date:"d M" }})</small>
+                        <form method="POST" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="resend_staff_invite">
+                            <input type="hidden" name="invite_id" value="{{ inv.reset_id }}">
+                            <input type="hidden" name="redirect_tab" value="receptionists">
+                            <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2">Resend Email</button>
+                        </form>
+                        <form method="POST" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="revoke_staff_invite">
+                            <input type="hidden" name="invite_id" value="{{ inv.reset_id }}">
+                            <input type="hidden" name="redirect_tab" value="receptionists">
+                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">Revoke</button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
 
             <div class="dash-card overflow-hidden">
                 <div class="table-responsive">
@@ -1364,11 +1437,11 @@
                             <tr>
                                 <th>Report Title</th>
                                 <th>Patient</th>
+                                <th>Uploaded By</th>
                                 <th>Category</th>
                                 <th>File Info</th>
                                 <th>Report Date</th>
-                                <th>Visibility</th>
-                                <th>Preview</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1376,23 +1449,33 @@
                             <tr>
                                 <td>
                                     <div class="fw-semibold">{{ rep.report_title }}</div>
-                                    <small class="text-muted">{{ rep.file_name }}</small>
+                                    <small class="text-muted"><i class="bi bi-paperclip me-1"></i>{{ rep.file_name }}</small>
                                 </td>
                                 <td>
                                     <div class="fw-semibold">{{ rep.patient.user.full_name }}</div>
                                     <small class="text-muted">{{ rep.patient.patient_code }}</small>
                                 </td>
+                                <td>
+                                    <span class="fw-semibold small">{{ rep.uploaded_by.full_name }}</span>
+                                    <small class="text-muted d-block">{{ rep.uploaded_by.role.role_name }}</small>
+                                </td>
                                 <td><span class="badge bg-primary bg-opacity-10 text-primary">{{ rep.report_type.type_name }}</span></td>
                                 <td><span class="badge bg-light text-dark border">{{ rep.file_type }}</span></td>
                                 <td>{{ rep.report_date|date:"d M Y"|default:"-" }}</td>
-                                <td><span class="status-pill status-active">{{ rep.visibility_status }}</span></td>
                                 <td>
-                                    <button class="btn btn-sm btn-outline-primary rounded-3"
-                                        onclick="openReportModal('{{ rep.report_title|escapejs }}', '{{ rep.patient.user.full_name|escapejs }} ({{ rep.patient.patient_code }})', '{{ rep.report_type.type_name|escapejs }}', '{{ rep.report_date|date:'d M Y' }}', '{{ rep.file_name|escapejs }}', '{{ rep.description|default:'No clinical remarks.'|escapejs }}')">
-                                        <i class="bi bi-eye me-1"></i> Preview
-                                    </button>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <a href="{% url 'download_report_pdf' rep.report_id %}" class="btn btn-sm btn-danger rounded-3" title="Download File / PDF">
+                                            <i class="bi bi-download me-1"></i>Download
+                                        </a>
+                                        <button class="btn btn-sm btn-outline-primary rounded-3"
+                                            onclick="openReportModal('{{ rep.report_title|escapejs }}', '{{ rep.patient.user.full_name|escapejs }} ({{ rep.patient.patient_code }})', '{{ rep.report_type.type_name|escapejs }}', '{{ rep.report_date|date:'d M Y' }}', '{{ rep.file_name|escapejs }}', '{{ rep.clean_description|default:'No clinical remarks.'|escapejs }}')">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
+                            {% empty %}
+                            <tr><td colspan="7" class="text-center py-4 text-muted">No medical reports uploaded yet.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
@@ -1620,7 +1703,141 @@
         </section>
 
         <!-- ========================================================= -->
-        <!-- 12. SETTINGS -->
+        <!-- 12. MY PROFILE (EXECUTIVE ADMIN PROFILE VIEW) -->
+        <!-- ========================================================= -->
+        <section id="section-profile" class="section-pane">
+            <div class="row g-4">
+                <div class="col-lg-4">
+                    <div class="dash-card overflow-hidden">
+                        <div class="p-4 text-white text-center" style="background: linear-gradient(135deg, #102a43 0%, #087f8c 100%);">
+                            <div class="rounded-circle bg-white text-dark fw-extrabold d-inline-flex align-items-center justify-content-center shadow mb-3" style="width:82px;height:82px;font-size:2rem;border:4px solid rgba(255,255,255,0.3);">
+                                {{ admin_user.full_name|slice:":1"|default:"A" }}
+                            </div>
+                            <h5 class="fw-bold mb-1">{{ admin_user.full_name|default:"Hospital Admin" }}</h5>
+                            <div class="small text-white text-opacity-75 mb-2">{{ admin_user.email }}</div>
+                            <div class="d-flex justify-content-center gap-2">
+                                <span class="badge bg-white bg-opacity-25 rounded-pill px-3 py-1">System Administrator</span>
+                                {% if admin_user.email_verified %}
+                                <span class="badge bg-success rounded-pill px-3 py-1"><i class="bi bi-patch-check-fill me-1"></i>OTP Verified</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="p-4">
+                            <div class="d-flex justify-content-between py-2 border-bottom small">
+                                <span class="text-muted"><i class="bi bi-telephone me-1"></i>Phone</span>
+                                <span class="fw-bold">{{ admin_user.phone|default:"-" }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-2 border-bottom small">
+                                <span class="text-muted"><i class="bi bi-hospital me-1"></i>Hospital</span>
+                                <span class="fw-bold text-end">{{ hospital_setting.hospital_name|default:"MediVoice AI"|truncatechars:22 }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-2 border-bottom small">
+                                <span class="text-muted"><i class="bi bi-heart-pulse me-1"></i>Doctors / Staff</span>
+                                <span class="fw-bold">{{ kpis.total_doctors }} Doctors • {{ kpis.total_receptionists }} Front Desk</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-2 small">
+                                <span class="text-muted"><i class="bi bi-clipboard2-pulse me-1"></i>Reports Vault</span>
+                                <span class="fw-bold">{{ kpis.total_reports }} Report(s)</span>
+                            </div>
+                            <div class="mt-3 pt-3 border-top d-grid gap-2">
+                                <button type="button" class="btn btn-outline-primary btn-sm rounded-3 fw-semibold" onclick="switchSection('settings')">
+                                    <i class="bi bi-hospital me-1"></i> Open Hospital Settings
+                                </button>
+                                <a href="{% url 'logout' %}" class="btn btn-outline-danger btn-sm rounded-3 fw-semibold">
+                                    <i class="bi bi-box-arrow-right me-1"></i> Sign Out Safely
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-8">
+                    <div class="dash-card p-4 mb-4">
+                        <h5 class="fw-bold mb-1"><i class="bi bi-person-lines-fill text-teal me-2"></i>Personal Profile Details</h5>
+                        <p class="text-muted small mb-3">Keep your administrator contact information accurate</p>
+                        <form method="POST" class="row g-3">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="update_admin_profile">
+                            <input type="hidden" name="redirect_tab" value="profile">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Full Name</label>
+                                <input type="text" name="full_name" class="form-control" value="{{ admin_user.full_name|default:'' }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Phone Number (10 Digits Only)</label>
+                                <input type="text" name="phone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}"
+                                    value="{{ admin_user.phone|default:'' }}" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required>
+                            </div>
+                            <div class="col-12 text-end">
+                                <button type="submit" class="btn btn-teal rounded-3 px-4 fw-semibold"><i class="bi bi-check2-circle me-1"></i> Save Profile Changes</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="row g-4 mb-4">
+                        <div class="col-md-6">
+                            <div class="dash-card p-4 h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold mb-0"><i class="bi bi-envelope-check-fill text-success me-2"></i>Verified Email</h6>
+                                    <span class="badge bg-success-subtle text-success rounded-pill">OTP Protected</span>
+                                </div>
+                                <p class="text-muted small mb-3">Current: <strong>{{ admin_user.email }}</strong></p>
+                                <form method="POST" action="{% url 'request_change_email' %}">
+                                    {% csrf_token %}
+                                    <label class="form-label small fw-bold">Change Admin Email</label>
+                                    <input type="email" name="new_email" class="form-control mb-3" placeholder="Enter new email address..." required>
+                                    <button type="submit" class="btn btn-outline-success w-100 rounded-3 fw-semibold"><i class="bi bi-send-check me-1"></i> Send Verification OTP</button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="dash-card p-4 h-100">
+                                <h6 class="fw-bold mb-3"><i class="bi bi-shield-lock-fill text-primary me-2"></i>Change Password</h6>
+                                <form method="POST">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="change_admin_password">
+                                    <input type="hidden" name="redirect_tab" value="profile">
+                                    <div class="mb-2">
+                                        <input type="password" name="current_password" class="form-control form-control-sm" placeholder="Current password" required>
+                                    </div>
+                                    <div class="mb-2">
+                                        <input type="password" name="new_password" minlength="8" class="form-control form-control-sm" placeholder="New password (min 8 chars)" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <input type="password" name="confirm_password" minlength="8" class="form-control form-control-sm" placeholder="Confirm new password" required>
+                                    </div>
+                                    <button type="submit" class="btn btn-outline-primary w-100 rounded-3 fw-semibold">Update Password</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="dash-card p-4">
+                        <h6 class="fw-bold mb-3"><i class="bi bi-clock-history text-info me-2"></i>Recent Admin Login Sessions</h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0 align-middle">
+                                <thead class="table-light"><tr><th>Login Time</th><th>IP Address</th><th>Status</th></tr></thead>
+                                <tbody>
+                                    {% for sess in admin_sessions %}
+                                    <tr>
+                                        <td class="small">{{ sess.login_at|date:"d M Y, h:i A" }}</td>
+                                        <td class="small text-muted">{{ sess.ip_address|default:"-" }}</td>
+                                        <td><span class="badge {% if sess.session_status == 'Active' %}bg-success{% else %}bg-secondary{% endif %}">{{ sess.session_status }}</span></td>
+                                    </tr>
+                                    {% empty %}
+                                    <tr><td colspan="3" class="text-center text-muted small py-3">No recent sessions logged.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 13. SETTINGS -->
         <!-- ========================================================= -->
         <section id="section-settings" class="section-pane">
             <div class="row g-4">
@@ -1678,40 +1895,6 @@
                 </div>
 
                 <div class="col-lg-5">
-                    <div class="dash-card p-4 mb-4">
-                        <h5 class="fw-bold mb-1"><i class="bi bi-person-gear text-primary me-2"></i>Admin Profile</h5>
-                        <p class="text-muted small mb-3">Manage your administrator account details</p>
-                        <form method="POST">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="update_admin_profile">
-                            <input type="hidden" name="redirect_tab" value="settings">
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold">Full Name</label>
-                                <input type="text" name="full_name" class="form-control" value="{{ admin_user.full_name|default:'' }}" required>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold">Verified Email Address</label>
-                                <input type="email" class="form-control bg-light" value="{{ admin_user.email|default:'' }}" readonly>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold">Phone</label>
-                                <input type="text" name="phone" class="form-control" value="{{ admin_user.phone|default:'' }}" required>
-                            </div>
-                            <button type="submit" class="btn btn-outline-primary rounded-3 w-100 fw-semibold">Update Profile</button>
-                        </form>
-
-                        <hr class="my-3">
-                        <h6 class="fw-bold small mb-2"><i class="bi bi-envelope-check text-success me-1"></i>Change Admin Email (OTP Verified)</h6>
-                        <form method="POST" action="{% url 'request_change_email' %}" class="row g-2">
-                            {% csrf_token %}
-                            <div class="col-8">
-                                <input type="email" name="new_email" class="form-control form-control-sm" placeholder="New admin email..." required>
-                            </div>
-                            <div class="col-4">
-                                <button type="submit" class="btn btn-sm btn-teal w-100 rounded-3">Send OTP</button>
-                            </div>
-                        </form>
-                    </div>
 
                     <div class="dash-card p-4 mb-4">
                         <h6 class="fw-bold mb-2"><i class="bi bi-envelope-paper-fill text-primary me-2"></i>Staff Email Invitations</h6>
@@ -2405,7 +2588,8 @@
         "ai-assistant": ["MediVoice AI Assistant", "Voice & text sessions, intent recognition & FAQ knowledge base"],
         "notifications": ["System Notifications", "Real-time hospital alerts, broadcasts & delivery status"],
         "analytics": ["Reports & Analytics", "Interactive hospital performance charts & trends"],
-        "settings": ["Hospital & Profile Settings", "Configure hospital hours, contact info & security logs"]
+        "profile": ["My Profile", "Administrator identity, OTP email security, password & sessions"],
+        "settings": ["Hospital Settings", "Configure hospital hours, contact info & staff invitations"]
     };
 
     const chartInstances = [];
