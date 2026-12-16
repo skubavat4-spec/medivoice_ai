@@ -23,7 +23,7 @@
 </head>
 <body>
     <iframe id="medivoiceAppFrame"
-            src="{% url 'app_entry' %}{% if invite_token %}?invite={{ invite_token|urlencode }}{% elif portal_mode %}?portal={{ portal_mode|urlencode }}{% endif %}"
+            src="{% url 'app_entry' %}{% if invite_token %}?invite={{ invite_token|urlencode }}{% endif %}"
             title="MediVoice AI Application"
             allow="microphone; camera; clipboard-write; autoplay">
     </iframe>

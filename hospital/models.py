@@ -176,7 +176,6 @@ class HospitalSetting(models.Model):
     emergency_contact = models.CharField(max_length=15, null=True, blank=True)
     website_url = models.CharField(max_length=255, null=True, blank=True)
     logo_path = models.CharField(max_length=255, null=True, blank=True)
-    staff_access_code = models.CharField(max_length=50, default="MEDIVOICE-STAFF-2026")
 
     updated_by = models.ForeignKey(
         "accounts.User",

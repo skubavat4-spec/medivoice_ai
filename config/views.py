@@ -21,7 +21,7 @@ from config.pdf_utils import generate_medical_pdf
 from hospital.models import Department, DoctorAvailability, HospitalFAQ, HospitalSetting
 from notifications.models import Notification
 from patientcare.models import FollowUp, HealthReport, PatientVisit
-from security.models import AuditLog, UserSession
+from security.models import AuditLog, PasswordResetToken, UserSession
 
 
 def _start_otp_flow(request, target_user, purpose, recipient_email=None, recipient_name=None, next_step="login", enforce_cooldown=False):
@@ -71,17 +71,13 @@ STAFF_INVITE_SALT = "medivoice-staff-invite-v1"
 
 def root_view(request):
     invite_token = (request.GET.get("invite") or "").strip()
-    portal_mode = (request.GET.get("portal") or "").strip()
-    return render(request, "spa_shell.html", {"invite_token": invite_token, "portal_mode": portal_mode})
+    return render(request, "spa_shell.html", {"invite_token": invite_token})
 
 
 def app_entry_view(request):
     invite_token = (request.GET.get("invite") or "").strip()
     if invite_token:
         return redirect("staff_register", token=invite_token)
-    portal_mode = (request.GET.get("portal") or "").strip()
-    if portal_mode == "staff":
-        return redirect("staff_onboarding")
     uid = request.session.get("app_user_id")
     role = request.session.get("app_user_role")
     if uid and role:
@@ -135,178 +131,130 @@ def login_view(request):
 
 
 def register_view(request):
-    """Public registration page — Patient registration ONLY (Doctor/Receptionist stay hidden)."""
+    """Patient registration OR Staff Invitation Code redemption for Doctors & Receptionists."""
     ensure_core_lookups()
     if request.session.get("app_user_id") and request.session.get("app_user_role"):
         return _redirect_by_role(request.session.get("app_user_role"))
 
     error = ""
+    invite_error = ""
+    active_mode = (request.GET.get("mode") or "patient").strip()
+    if active_mode not in ("patient", "staff_invite"):
+        active_mode = "patient"
     form_data = {}
+    invite_form_data = {}
 
     if request.method == "POST":
-        full_name = (request.POST.get("full_name") or "").strip()
-        phone = (request.POST.get("phone") or "").strip()
-        email = (request.POST.get("email") or "").strip().lower()
-        password = request.POST.get("password") or ""
-        confirm_password = request.POST.get("confirm_password") or ""
+        form_mode = (request.POST.get("form_mode") or "patient").strip()
+        if form_mode == "staff_invite":
+            active_mode = "staff_invite"
+            inv_email = (request.POST.get("invite_email") or "").strip().lower()
+            inv_code = (request.POST.get("invite_code") or "").strip().upper()
+            invite_form_data = {"invite_email": inv_email, "invite_code": inv_code}
 
-        form_data = {
-            "full_name": full_name,
-            "phone": phone,
-            "email": email,
-            "gender": (request.POST.get("gender") or "").strip(),
-            "date_of_birth": request.POST.get("date_of_birth") or "",
-        }
-
-        if not full_name:
-            error = "Full name is required."
-        elif not re.fullmatch(r"\d{10}", phone):
-            error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
-        elif not email or "@" not in email:
-            error = "Please enter a valid email address."
-        elif len(password) < 8:
-            error = "Password must be at least 8 characters long."
-        elif password != confirm_password:
-            error = "Passwords do not match."
-        elif User.objects.filter(email__iexact=email).exists():
-            error = "An account with this email already exists. Please login."
-        elif User.objects.filter(phone=phone).exists():
-            error = "An account with this 10-digit phone number already exists."
+            if not inv_email or not inv_code:
+                invite_error = "Please enter both your invited email address and the invitation code."
+            elif User.objects.filter(email__iexact=inv_email).exists():
+                invite_error = "This email is already registered. Please sign in on the Login page."
+            else:
+                tok = (
+                    PasswordResetToken.objects.filter(
+                        user__isnull=True,
+                        purpose__startswith="inv:",
+                        target_email__iexact=inv_email,
+                        is_used=False,
+                    )
+                    .order_by("-created_at")
+                    .first()
+                )
+                if not tok:
+                    invite_error = "No active Hospital Admin invitation found for this email. Contact Admin first."
+                elif tok.is_blocked or tok.attempt_count >= 5:
+                    invite_error = "Invitation code blocked after 5 invalid attempts. Ask Hospital Admin for a new invitation."
+                elif timezone.now() > tok.expires_at:
+                    tok.is_used = True
+                    tok.save(update_fields=["is_used"])
+                    invite_error = "This invitation has expired. Please ask Hospital Admin to resend an invitation."
+                elif not check_password(inv_code, tok.token_hash):
+                    tok.attempt_count += 1
+                    if tok.attempt_count >= 5:
+                        tok.is_blocked = True
+                        tok.is_used = True
+                    tok.save(update_fields=["attempt_count", "is_blocked", "is_used"])
+                    invite_error = "Invalid invitation code. Please check your email and try again."
+                else:
+                    parts = tok.purpose.split(":", 2)
+                    inv_role = parts[1] if len(parts) >= 2 else "Doctor"
+                    dept_id = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() and int(parts[2]) > 0 else None
+                    payload = {"role": inv_role, "email": inv_email}
+                    if inv_role == "Doctor" and dept_id:
+                        payload["dept_id"] = dept_id
+                    signed_token = signing.dumps(payload, salt=STAFF_INVITE_SALT)
+                    return redirect("staff_register", token=signed_token)
         else:
-            request.session["pending_register_data"] = {
-                "role": "Patient",
+            active_mode = "patient"
+            full_name = (request.POST.get("full_name") or "").strip()
+            phone = (request.POST.get("phone") or "").strip()
+            email = (request.POST.get("email") or "").strip().lower()
+            password = request.POST.get("password") or ""
+            confirm_password = request.POST.get("confirm_password") or ""
+
+            form_data = {
                 "full_name": full_name,
                 "phone": phone,
                 "email": email,
-                "password_hash": make_password(password),
-                "gender": form_data["gender"] or None,
-                "date_of_birth": form_data["date_of_birth"] or None,
+                "gender": (request.POST.get("gender") or "").strip(),
+                "date_of_birth": request.POST.get("date_of_birth") or "",
             }
-            sent, _, mail_err = _start_otp_flow(
-                request,
-                None,
-                "register_verify",
-                recipient_email=email,
-                recipient_name=full_name,
-                next_step="login",
-            )
-            if not sent:
-                request.session.pop("pending_register_data", None)
-                error = mail_err or "Could not send verification OTP to your email."
+
+            if not full_name:
+                error = "Full name is required."
+            elif not re.fullmatch(r"\d{10}", phone):
+                error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
+            elif not email or "@" not in email:
+                error = "Please enter a valid email address."
+            elif len(password) < 8:
+                error = "Password must be at least 8 characters long."
+            elif password != confirm_password:
+                error = "Passwords do not match."
+            elif User.objects.filter(email__iexact=email).exists():
+                error = "An account with this email already exists. Please login."
+            elif User.objects.filter(phone=phone).exists():
+                error = "An account with this 10-digit phone number already exists."
             else:
-                messages.info(request, f"A 6-digit OTP has been sent to {email}. Verify it below to complete registration.")
-                return redirect("verify_otp")
-
-    return render(request, "register.html", {"error": error, "form_data": form_data})
-
-
-def staff_onboarding_view(request):
-    """Hidden self-registration portal for Doctors & Receptionists protected by Hospital Staff Access Code."""
-    ensure_core_lookups()
-    departments = Department.objects.filter(status="Active").order_by("department_name")
-    setting = HospitalSetting.objects.first()
-    expected_code = (setting.staff_access_code if setting and setting.staff_access_code else "MEDIVOICE-STAFF-2026").strip()
-
-    error = ""
-    selected_role = (request.GET.get("role") or "Doctor").strip()
-    if selected_role not in ("Doctor", "Receptionist"):
-        selected_role = "Doctor"
-    form_data = {}
-
-    if request.method == "POST":
-        selected_role = (request.POST.get("role") or "Doctor").strip()
-        if selected_role not in ("Doctor", "Receptionist"):
-            selected_role = "Doctor"
-
-        entered_code = (request.POST.get("staff_access_code") or "").strip()
-        full_name = (request.POST.get("full_name") or "").strip()
-        phone = (request.POST.get("phone") or "").strip()
-        email = (request.POST.get("email") or "").strip().lower()
-        password = request.POST.get("password") or ""
-        confirm_password = request.POST.get("confirm_password") or ""
-
-        dept_id = request.POST.get("department_id")
-        license_number = (request.POST.get("license_number") or "").strip()
-        qualification = (request.POST.get("qualification") or "MBBS, MD").strip()
-        specialization = (request.POST.get("specialization") or "Specialist").strip()
-        experience_years = (request.POST.get("experience_years") or "1").strip()
-        staff_id = (request.POST.get("staff_id") or "").strip()
-        designation = (request.POST.get("designation") or "Front Desk Coordinator").strip()
-
-        form_data = {
-            "staff_access_code": entered_code,
-            "full_name": full_name,
-            "phone": phone,
-            "email": email,
-            "department_id": dept_id,
-            "license_number": license_number,
-            "qualification": qualification,
-            "specialization": specialization,
-            "experience_years": experience_years,
-            "staff_id": staff_id,
-            "designation": designation,
-        }
-
-        if not entered_code or entered_code != expected_code:
-            error = "Invalid Hospital Staff Access Code! Contact Hospital Admin for the official Staff Code."
-        elif not full_name:
-            error = "Full name is required."
-        elif not re.fullmatch(r"\d{10}", phone):
-            error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
-        elif not email or "@" not in email:
-            error = "Please enter a valid email address."
-        elif selected_role == "Doctor" and not license_number:
-            error = "Medical License / Registration Number is required."
-        elif selected_role == "Doctor" and not dept_id:
-            error = "Please select your department."
-        elif selected_role == "Receptionist" and not staff_id:
-            error = "Hospital Staff / Employee ID is required."
-        elif len(password) < 8:
-            error = "Password must be at least 8 characters long."
-        elif password != confirm_password:
-            error = "Passwords do not match."
-        elif User.objects.filter(email__iexact=email).exists():
-            error = "An account with this email already exists. Please login."
-        elif User.objects.filter(phone=phone).exists():
-            error = "An account with this 10-digit phone number already exists."
-        else:
-            request.session["pending_register_data"] = {
-                "role": selected_role,
-                "full_name": full_name,
-                "phone": phone,
-                "email": email,
-                "password_hash": make_password(password),
-                "department_id": int(dept_id) if (selected_role == "Doctor" and dept_id) else None,
-                "license_number": license_number,
-                "qualification": qualification,
-                "specialization": specialization,
-                "experience_years": int(experience_years or 1) if selected_role == "Doctor" else 1,
-                "staff_id": staff_id,
-                "designation": designation,
-            }
-            sent, _, mail_err = _start_otp_flow(
-                request,
-                None,
-                "staff_verify",
-                recipient_email=email,
-                recipient_name=full_name,
-                next_step="login",
-            )
-            if not sent:
-                request.session.pop("pending_register_data", None)
-                error = mail_err or "Could not send verification OTP to your email."
-            else:
-                messages.info(request, f"A 6-digit OTP has been sent to {email}. Verify it below to submit your {selected_role} registration.")
-                return redirect("verify_otp")
+                request.session["pending_register_data"] = {
+                    "role": "Patient",
+                    "full_name": full_name,
+                    "phone": phone,
+                    "email": email,
+                    "password_hash": make_password(password),
+                    "gender": form_data["gender"] or None,
+                    "date_of_birth": form_data["date_of_birth"] or None,
+                }
+                sent, _, mail_err = _start_otp_flow(
+                    request,
+                    None,
+                    "register_verify",
+                    recipient_email=email,
+                    recipient_name=full_name,
+                    next_step="login",
+                )
+                if not sent:
+                    request.session.pop("pending_register_data", None)
+                    error = mail_err or "Could not send verification OTP to your email."
+                else:
+                    messages.info(request, f"A 6-digit OTP has been sent to {email}. Verify it below to complete registration.")
+                    return redirect("verify_otp")
 
     return render(
         request,
-        "staff_onboarding.html",
+        "register.html",
         {
             "error": error,
+            "invite_error": invite_error,
+            "active_mode": active_mode,
             "form_data": form_data,
-            "selected_role": selected_role,
-            "departments": departments,
+            "invite_form_data": invite_form_data,
         },
     )
 
@@ -626,6 +574,14 @@ def verify_otp_view(request):
                             consultation_fee=Decimal(pending_staff.get("consultation_fee") or "500"),
                             bio=f"Medical License / Reg No: {lic_no}",
                         )
+                        DoctorAvailability.objects.create(
+                            doctor=doc_prof,
+                            day_of_week="Monday",
+                            start_time="09:30",
+                            end_time="17:30",
+                            slot_duration_minutes=20,
+                            status="Available",
+                        )
                         admin_u = User.objects.filter(role__role_name="Admin").first()
                         if admin_u:
                             Notification.objects.create(
@@ -674,6 +630,12 @@ def verify_otp_view(request):
                     if token_obj:
                         token_obj.user = user
                         token_obj.save(update_fields=["user"])
+                    PasswordResetToken.objects.filter(
+                        user__isnull=True,
+                        purpose__startswith="inv:",
+                        target_email__iexact=pending_staff["invite_email"],
+                        is_used=False,
+                    ).update(is_used=True)
                     _clear_pending_otp(request)
                     messages.success(request, f"{invite_role} email verified and registration completed! Please sign in.")
                     return redirect("login")

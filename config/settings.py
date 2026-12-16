@@ -86,9 +86,8 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
 import shutil
-import dj_database_url
 
-# Load local .env / .env.local BEFORE DB & Email configuration
+# Load local .env / .env.local
 for _env_name in ('.env', '.env.local'):
     _env_path = BASE_DIR / _env_name
     if _env_path.exists():
@@ -98,19 +97,7 @@ for _env_name in ('.env', '.env.local'):
                 _k, _v = _line.split('=', 1)
                 os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
-_db_url = (
-    os.environ.get('DATABASE_URL')
-    or os.environ.get('POSTGRES_URL')
-    or os.environ.get('POSTGRES_PRISMA_URL')
-    or ''
-).strip()
-
-if _db_url:
-    DATABASES = {
-        'default': dj_database_url.parse(_db_url, conn_max_age=300, ssl_require=True)
-    }
-    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
-elif 'VERCEL' in os.environ:
+if 'VERCEL' in os.environ:
     db_source = BASE_DIR / 'db.sqlite3'
     db_tmp = '/tmp/db.sqlite3'
     if os.path.exists(db_source) and not os.path.exists(db_tmp):

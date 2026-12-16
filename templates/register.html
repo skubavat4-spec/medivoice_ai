@@ -1,6 +1,6 @@
 {% extends "auth_base.html" %}
 
-{% block title %}Patient Registration - MediVoice AI{% endblock %}
+{% block title %}Create Account - MediVoice AI{% endblock %}
 
 {% block content %}
 <style>
@@ -33,6 +33,30 @@
     transform: translateY(-2px);
     color: #ffffff;
 }
+.reg-mode-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+.reg-mode-btn {
+    border: 2px solid #e2e8f0;
+    background: #f8fafc;
+    border-radius: 14px;
+    padding: 11px 12px;
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: #334155;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-align: center;
+}
+.reg-mode-btn.active {
+    border-color: #087f8c;
+    background: #e6f7f5;
+    color: #065b64;
+    box-shadow: 0 4px 12px rgba(8, 127, 140, 0.15);
+}
 .input-group-custom .form-control,
 .input-group-custom .form-select {
     border-color: #dee2e6;
@@ -59,27 +83,27 @@
             <div class="col-12 col-lg-11 col-xl-10">
                 <div class="card auth-card-custom">
                     <div class="row g-0">
-                        <!-- Left Panel -->
+                        <!-- Left Showcase Panel -->
                         <div class="col-lg-4 auth-showcase-panel text-white p-4 p-md-5 d-flex flex-column justify-content-between">
                             <div>
                                 <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill bg-white bg-opacity-25 border border-white border-opacity-25 small fw-bold mb-4">
-                                    <i class="bi bi-person-heart text-info"></i>
-                                    <span>PATIENT ONBOARDING</span>
+                                    <i class="bi bi-shield-check text-info"></i>
+                                    <span>VERIFIED ONBOARDING</span>
                                 </div>
-                                <h2 class="fw-bold mb-3" style="font-size: 1.75rem; line-height: 1.25;">
-                                    Your Health, Connected in Seconds.
+                                <h2 class="fw-bold mb-3" style="font-size: 1.7rem; line-height: 1.25;">
+                                    Your Health, Connected Safely.
                                 </h2>
                                 <p class="text-white text-opacity-75 small mb-4" style="line-height: 1.65;">
-                                    Register once as a patient with Email OTP verification to access MediVoice AI Assistant, doctor bookings, prescriptions, and lab reports.
+                                    Patients register directly with Email OTP. Doctors &amp; Receptionists onboard exclusively via an official Hospital Admin Email Invitation.
                                 </p>
 
                                 <div class="p-3 rounded-4 bg-white bg-opacity-10 border border-white border-opacity-25 small mb-3">
-                                    <div class="fw-bold mb-1"><i class="bi bi-envelope-check-fill me-1"></i> Email OTP Verified</div>
-                                    <span class="text-white text-opacity-75">A 6-digit OTP is sent to your email before creating your account.</span>
+                                    <div class="fw-bold mb-1"><i class="bi bi-person-heart me-1"></i> Patients</div>
+                                    <span class="text-white text-opacity-75">Verify your email with a 6-digit OTP before activating your account.</span>
                                 </div>
                                 <div class="p-3 rounded-4 bg-white bg-opacity-10 border border-white border-opacity-25 small">
-                                    <div class="fw-bold mb-1"><i class="bi bi-telephone-fill me-1"></i> 10-Digit Mobile Guard</div>
-                                    <span class="text-white text-opacity-75">Exact 10-digit numeric mobile number required.</span>
+                                    <div class="fw-bold mb-1"><i class="bi bi-envelope-paper-fill me-1"></i> Doctors &amp; Receptionists</div>
+                                    <span class="text-white text-opacity-75">1. Contact Hospital Admin &rarr; 2. Receive Email Link/Code &rarr; 3. Complete Registration.</span>
                                 </div>
                             </div>
 
@@ -88,12 +112,20 @@
                             </div>
                         </div>
 
-                        <!-- Right Form (Public Patient Registration Only) -->
+                        <!-- Right Form -->
                         <div class="col-lg-8 p-4 p-md-5 bg-white">
-                            <div class="mb-4">
-                                <span class="badge bg-info bg-opacity-10 text-info px-3 py-1 rounded-pill fw-bold mb-2">PATIENT PORTAL</span>
-                                <h2 class="fw-bold text-dark mb-1">Create Patient Account</h2>
-                                <p class="text-muted small mb-0">Fill in your details below. We will send an OTP to your email to verify &amp; register.</p>
+                            <div class="mb-3">
+                                <h2 class="fw-bold text-dark mb-1">Create Account</h2>
+                                <p class="text-muted small mb-0">Patients can register below, or redeem a Hospital Admin Invitation for Doctor / Receptionist.</p>
+                            </div>
+
+                            <div class="reg-mode-tabs">
+                                <button type="button" class="reg-mode-btn" id="btnModePatient" onclick="switchRegMode('patient')">
+                                    <i class="bi bi-person-fill me-1 text-teal"></i> Patient Registration
+                                </button>
+                                <button type="button" class="reg-mode-btn" id="btnModeStaff" onclick="switchRegMode('staff_invite')">
+                                    <i class="bi bi-envelope-check-fill me-1 text-primary"></i> Have Staff Invitation?
+                                </button>
                             </div>
 
                             {% if messages %}
@@ -104,92 +136,142 @@
                                 {% endfor %}
                             {% endif %}
 
-                            {% if error %}
-                            <div class="alert alert-danger d-flex align-items-center rounded-3 p-3 mb-3 shadow-sm" role="alert">
-                                <i class="bi bi-exclamation-triangle-fill fs-5 me-2 text-danger"></i>
-                                <div class="small fw-semibold">{{ error }}</div>
+                            <!-- 1. PATIENT REGISTRATION PANEL -->
+                            <div id="patientRegPanel">
+                                {% if error %}
+                                <div class="alert alert-danger d-flex align-items-center rounded-3 p-3 mb-3 shadow-sm" role="alert">
+                                    <i class="bi bi-exclamation-triangle-fill fs-5 me-2 text-danger"></i>
+                                    <div class="small fw-semibold">{{ error }}</div>
+                                </div>
+                                {% endif %}
+
+                                <div id="clientErrorAlert" class="alert alert-danger py-2 px-3 rounded-3 small fw-semibold d-none mb-3"></div>
+
+                                <form method="POST" action="{% url 'register' %}" id="registerForm" onsubmit="return validateRegisterForm()">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="form_mode" value="patient">
+
+                                    <div class="row g-3 mb-3">
+                                        <div class="col-md-6">
+                                            <label for="id_full_name" class="form-label small fw-bold text-dark mb-1">Full Name</label>
+                                            <div class="input-group input-group-custom">
+                                                <span class="input-group-text border-end-0"><i class="bi bi-person"></i></span>
+                                                <input type="text" id="id_full_name" name="full_name" value="{{ form_data.full_name|default:'' }}" class="form-control border-start-0" placeholder="Enter full name" required>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <label for="id_phone" class="form-label small fw-bold text-dark mb-1">Phone Number (10 Digits Only)</label>
+                                            <div class="input-group input-group-custom">
+                                                <span class="input-group-text border-end-0"><i class="bi bi-telephone"></i></span>
+                                                <input type="text" id="id_phone" name="phone" value="{{ form_data.phone|default:'' }}"
+                                                    class="form-control border-start-0" inputmode="numeric" maxlength="10" minlength="10"
+                                                    pattern="[0-9]{10}" placeholder="9876543210"
+                                                    oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" required>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="id_email" class="form-label small fw-bold text-dark mb-1">Email Address (OTP Sent Here)</label>
+                                        <div class="input-group input-group-custom">
+                                            <span class="input-group-text border-end-0"><i class="bi bi-envelope"></i></span>
+                                            <input type="email" id="id_email" name="email" value="{{ form_data.email|default:'' }}" class="form-control border-start-0" placeholder="name@example.com" required>
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-3 mb-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label small fw-bold text-dark mb-1">Gender</label>
+                                            <select name="gender" class="form-select">
+                                                <option value="">Select</option>
+                                                <option value="Male" {% if form_data.gender == 'Male' %}selected{% endif %}>Male</option>
+                                                <option value="Female" {% if form_data.gender == 'Female' %}selected{% endif %}>Female</option>
+                                                <option value="Other" {% if form_data.gender == 'Other' %}selected{% endif %}>Other</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label small fw-bold text-dark mb-1">Date of Birth</label>
+                                            <input type="date" name="date_of_birth" value="{{ form_data.date_of_birth|default:'' }}" class="form-control">
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-3 mb-4">
+                                        <div class="col-md-6">
+                                            <label for="id_password" class="form-label small fw-bold text-dark mb-1">Create Password</label>
+                                            <div class="input-group input-group-custom">
+                                                <span class="input-group-text border-end-0"><i class="bi bi-lock"></i></span>
+                                                <input type="password" id="id_password" name="password" minlength="8" class="form-control border-start-0 border-end-0" placeholder="Min. 8 characters" required>
+                                                <button type="button" class="input-group-text border-start-0" onclick="togglePasswordVisibility('id_password', this)" style="cursor:pointer;">
+                                                    <i class="bi bi-eye"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <label for="id_confirm_password" class="form-label small fw-bold text-dark mb-1">Confirm Password</label>
+                                            <div class="input-group input-group-custom">
+                                                <span class="input-group-text border-end-0"><i class="bi bi-shield-lock"></i></span>
+                                                <input type="password" id="id_confirm_password" name="confirm_password" minlength="8" class="form-control border-start-0 border-end-0" placeholder="Repeat password" required>
+                                                <button type="button" class="input-group-text border-start-0" onclick="togglePasswordVisibility('id_confirm_password', this)" style="cursor:pointer;">
+                                                    <i class="bi bi-eye"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <button type="submit" class="btn btn-primary-teal w-100 py-2 rounded-3 fs-6 d-flex align-items-center justify-content-center gap-2">
+                                        <span>Send OTP &amp; Register as Patient</span>
+                                        <i class="bi bi-arrow-right"></i>
+                                    </button>
+                                </form>
                             </div>
-                            {% endif %}
 
-                            <div id="clientErrorAlert" class="alert alert-danger py-2 px-3 rounded-3 small fw-semibold d-none mb-3"></div>
+                            <!-- 2. STAFF INVITATION CODE REDEMPTION PANEL -->
+                            <div id="staffInvitePanel" class="d-none">
+                                {% if invite_error %}
+                                <div class="alert alert-danger d-flex align-items-center rounded-3 p-3 mb-3 shadow-sm" role="alert">
+                                    <i class="bi bi-exclamation-triangle-fill fs-5 me-2 text-danger"></i>
+                                    <div class="small fw-semibold">{{ invite_error }}</div>
+                                </div>
+                                {% endif %}
 
-                            <form method="POST" action="{% url 'register' %}" id="registerForm" onsubmit="return validateRegisterForm()">
-                                {% csrf_token %}
+                                <div class="p-3 rounded-4 bg-light border mb-4 small">
+                                    <div class="fw-bold text-dark mb-2"><i class="bi bi-patch-check-fill text-primary me-1"></i> Doctor &amp; Receptionist Onboarding Steps</div>
+                                    <ol class="mb-0 ps-3 text-muted" style="line-height: 1.7;">
+                                        <li>Contact the Hospital Admin with your official email address.</li>
+                                        <li>Admin generates &amp; sends a single-use Invitation Link + Code to your email.</li>
+                                        <li>Either click the link inside your email OR enter your Email &amp; Invitation Code below.</li>
+                                    </ol>
+                                </div>
 
-                                <div class="row g-3 mb-3">
-                                    <div class="col-md-6">
-                                        <label for="id_full_name" class="form-label small fw-bold text-dark mb-1">Full Name</label>
+                                <form method="POST" action="{% url 'register' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="form_mode" value="staff_invite">
+
+                                    <div class="mb-3">
+                                        <label for="id_inv_email" class="form-label small fw-bold text-dark mb-1">Invited Email Address *</label>
                                         <div class="input-group input-group-custom">
-                                            <span class="input-group-text border-end-0"><i class="bi bi-person"></i></span>
-                                            <input type="text" id="id_full_name" name="full_name" value="{{ form_data.full_name|default:'' }}" class="form-control border-start-0" placeholder="Enter full name" required>
+                                            <span class="input-group-text border-end-0"><i class="bi bi-envelope-at"></i></span>
+                                            <input type="email" id="id_inv_email" name="invite_email" value="{{ invite_form_data.invite_email|default:'' }}" class="form-control border-start-0" placeholder="Email where Admin sent your invitation" required>
                                         </div>
                                     </div>
 
-                                    <div class="col-md-6">
-                                        <label for="id_phone" class="form-label small fw-bold text-dark mb-1">Phone Number (10 Digits Only)</label>
+                                    <div class="mb-4">
+                                        <label for="id_inv_code" class="form-label small fw-bold text-dark mb-1">Admin Invitation Code *</label>
                                         <div class="input-group input-group-custom">
-                                            <span class="input-group-text border-end-0"><i class="bi bi-telephone"></i></span>
-                                            <input type="text" id="id_phone" name="phone" value="{{ form_data.phone|default:'' }}"
-                                                class="form-control border-start-0" inputmode="numeric" maxlength="10" minlength="10"
-                                                pattern="[0-9]{10}" placeholder="9876543210"
-                                                oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" required>
+                                            <span class="input-group-text border-end-0"><i class="bi bi-key-fill"></i></span>
+                                            <input type="text" id="id_inv_code" name="invite_code" value="{{ invite_form_data.invite_code|default:'' }}" class="form-control border-start-0 text-uppercase fw-bold" placeholder="e.g. MV-7X4K9P" required>
                                         </div>
-                                    </div>
-                                </div>
-
-                                <div class="mb-3">
-                                    <label for="id_email" class="form-label small fw-bold text-dark mb-1">Email Address (OTP Sent Here)</label>
-                                    <div class="input-group input-group-custom">
-                                        <span class="input-group-text border-end-0"><i class="bi bi-envelope"></i></span>
-                                        <input type="email" id="id_email" name="email" value="{{ form_data.email|default:'' }}" class="form-control border-start-0" placeholder="name@example.com" required>
-                                    </div>
-                                </div>
-
-                                <div class="row g-3 mb-3">
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-dark mb-1">Gender</label>
-                                        <select name="gender" class="form-select">
-                                            <option value="">Select</option>
-                                            <option value="Male" {% if form_data.gender == 'Male' %}selected{% endif %}>Male</option>
-                                            <option value="Female" {% if form_data.gender == 'Female' %}selected{% endif %}>Female</option>
-                                            <option value="Other" {% if form_data.gender == 'Other' %}selected{% endif %}>Other</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label small fw-bold text-dark mb-1">Date of Birth</label>
-                                        <input type="date" name="date_of_birth" value="{{ form_data.date_of_birth|default:'' }}" class="form-control">
-                                    </div>
-                                </div>
-
-                                <div class="row g-3 mb-4">
-                                    <div class="col-md-6">
-                                        <label for="id_password" class="form-label small fw-bold text-dark mb-1">Create Password</label>
-                                        <div class="input-group input-group-custom">
-                                            <span class="input-group-text border-end-0"><i class="bi bi-lock"></i></span>
-                                            <input type="password" id="id_password" name="password" minlength="8" class="form-control border-start-0 border-end-0" placeholder="Min. 8 characters" required>
-                                            <button type="button" class="input-group-text border-start-0" onclick="togglePasswordVisibility('id_password', this)" style="cursor:pointer;">
-                                                <i class="bi bi-eye"></i>
-                                            </button>
-                                        </div>
+                                        <small class="text-muted">Check your email inbox for the code or click the direct invitation link in the email.</small>
                                     </div>
 
-                                    <div class="col-md-6">
-                                        <label for="id_confirm_password" class="form-label small fw-bold text-dark mb-1">Confirm Password</label>
-                                        <div class="input-group input-group-custom">
-                                            <span class="input-group-text border-end-0"><i class="bi bi-shield-lock"></i></span>
-                                            <input type="password" id="id_confirm_password" name="confirm_password" minlength="8" class="form-control border-start-0 border-end-0" placeholder="Repeat password" required>
-                                            <button type="button" class="input-group-text border-start-0" onclick="togglePasswordVisibility('id_confirm_password', this)" style="cursor:pointer;">
-                                                <i class="bi bi-eye"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <button type="submit" class="btn btn-primary-teal w-100 py-2 rounded-3 fs-6 d-flex align-items-center justify-content-center gap-2">
-                                    <span>Send OTP &amp; Register</span>
-                                    <i class="bi bi-arrow-right"></i>
-                                </button>
-                            </form>
+                                    <button type="submit" class="btn btn-primary-teal w-100 py-2 rounded-3 fs-6 d-flex align-items-center justify-content-center gap-2">
+                                        <span>Verify Invitation &amp; Continue Registration</span>
+                                        <i class="bi bi-arrow-right"></i>
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -199,6 +281,16 @@
 </div>
 
 <script>
+const INITIAL_REG_MODE = "{{ active_mode|default:'patient'|escapejs }}";
+
+function switchRegMode(mode) {
+    const isPatient = (mode !== 'staff_invite');
+    document.getElementById('patientRegPanel').classList.toggle('d-none', !isPatient);
+    document.getElementById('staffInvitePanel').classList.toggle('d-none', isPatient);
+    document.getElementById('btnModePatient').classList.toggle('active', isPatient);
+    document.getElementById('btnModeStaff').classList.toggle('active', !isPatient);
+}
+
 function togglePasswordVisibility(fieldId, btn) {
     const field = document.getElementById(fieldId);
     const icon = btn.querySelector('i');
@@ -230,5 +322,9 @@ function validateRegisterForm() {
     alertBox.classList.add('d-none');
     return true;
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    switchRegMode(INITIAL_REG_MODE);
+});
 </script>
 {% endblock %}

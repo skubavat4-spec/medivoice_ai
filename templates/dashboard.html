@@ -465,6 +465,31 @@
             {% endfor %}
         {% endif %}
 
+        {% if last_staff_invite %}
+        <div class="dash-card p-3 px-4 mb-4 border-start border-4 {% if last_staff_invite.email_sent %}border-success{% else %}border-warning{% endif %} bg-white">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="fw-bold {% if last_staff_invite.email_sent %}text-success{% else %}text-warning{% endif %} small">
+                    <i class="bi bi-envelope-check-fill me-1"></i>
+                    {{ last_staff_invite.role }} Invitation Ready for {{ last_staff_invite.email }}
+                    {% if last_staff_invite.email_sent %}(Email Sent!){% endif %}
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-dark text-white px-2 py-1">Code: <strong id="generatedInviteCodeText">{{ last_staff_invite.code }}</strong></span>
+                    <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2" onclick="navigator.clipboard.writeText('{{ last_staff_invite.code|escapejs }}'); this.innerText='Code Copied!';">Copy Code</button>
+                </div>
+            </div>
+            <div class="input-group input-group-sm">
+                <input type="text" id="generatedInviteUrlInput" class="form-control bg-light" value="{{ last_staff_invite.link }}" readonly>
+                <button type="button" class="btn btn-outline-primary fw-semibold" onclick="navigator.clipboard.writeText(document.getElementById('generatedInviteUrlInput').value); this.innerText='Link Copied!';">
+                    <i class="bi bi-clipboard me-1"></i> Copy Link
+                </button>
+                <a href="{{ last_staff_invite.internal_path }}" class="btn btn-teal fw-semibold">
+                    <i class="bi bi-box-arrow-up-right me-1"></i> Open Form
+                </a>
+            </div>
+        </div>
+        {% endif %}
+
         {% if pending_staff %}
         <div class="dash-card p-3 px-4 mb-4 border-start border-4 border-warning bg-white">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -1022,9 +1047,12 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div>
                     <h6 class="fw-bold mb-0">Medical Specialists Management</h6>
-                    <small class="text-muted">Approve self-registered doctors or add specialists directly</small>
+                    <small class="text-muted">Generate &amp; email verified Doctor invitations or manage active specialists</small>
                 </div>
                 <div class="d-flex gap-2">
+                    <button class="btn btn-outline-primary rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#inviteDoctorModal">
+                        <i class="bi bi-envelope-plus me-1"></i> Send Doctor Invitation
+                    </button>
                     <button class="btn btn-teal rounded-3" data-bs-toggle="modal" data-bs-target="#addDoctorModal">
                         <i class="bi bi-person-plus-fill me-1"></i> Add New Doctor
                     </button>
@@ -1118,9 +1146,12 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div>
                     <h6 class="fw-bold mb-0">Receptionist &amp; Front-Desk Staff</h6>
-                    <small class="text-muted">Approve self-registered front-desk staff or add directly</small>
+                    <small class="text-muted">Generate &amp; email verified Receptionist invitations or manage staff</small>
                 </div>
                 <div class="d-flex gap-2">
+                    <button class="btn btn-outline-primary rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#inviteReceptionistModal">
+                        <i class="bi bi-envelope-plus me-1"></i> Send Receptionist Invitation
+                    </button>
                     <button class="btn btn-teal rounded-3" data-bs-toggle="modal" data-bs-target="#addReceptionistModal">
                         <i class="bi bi-person-plus-fill me-1"></i> Add Receptionist
                     </button>
@@ -1683,32 +1714,33 @@
                     </div>
 
                     <div class="dash-card p-4 mb-4">
-                        <h6 class="fw-bold mb-2"><i class="bi bi-shield-check text-success me-2"></i>Hidden Staff Onboarding Portal</h6>
-                        <p class="text-muted small mb-2">Doctor &amp; Receptionist options are <strong>hidden from public registration</strong>. Share this single reusable portal link + Hospital Staff Access Code with genuine staff:</p>
-                        <div class="input-group input-group-sm mb-2">
-                            <input type="text" id="staffPortalUrlInput" class="form-control bg-light" value="{{ staff_onboarding_url }}" readonly>
-                            <button type="button" class="btn btn-outline-primary fw-semibold" onclick="navigator.clipboard.writeText(document.getElementById('staffPortalUrlInput').value); this.innerText='Copied!';">Copy URL</button>
-                        </div>
-                        <form method="POST" class="row g-2 align-items-center mb-3">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="update_hospital_settings">
-                            <input type="hidden" name="redirect_tab" value="settings">
-                            <input type="hidden" name="hospital_name" value="{{ hospital_setting.hospital_name|default:'MediVoice AI Hospital' }}">
-                            <div class="col-8">
-                                <input type="text" name="staff_access_code" class="form-control form-control-sm" value="{{ hospital_setting.staff_access_code|default:'MEDIVOICE-STAFF-2026' }}" placeholder="Staff Access Code">
-                            </div>
-                            <div class="col-4">
-                                <button type="submit" class="btn btn-sm btn-outline-success w-100 rounded-3">Save Code</button>
-                            </div>
-                        </form>
-                        <div class="d-grid gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" onclick="switchSection('doctors')">
-                                <i class="bi bi-heart-pulse me-1"></i> Review Doctors ({{ kpis.total_doctors }})
+                        <h6 class="fw-bold mb-2"><i class="bi bi-envelope-paper-fill text-primary me-2"></i>Staff Email Invitations</h6>
+                        <p class="text-muted small mb-3">Doctors &amp; Receptionists can only register using an official single-use Invitation Link &amp; Code emailed directly from Admin:</p>
+                        <div class="d-grid gap-2 mb-3">
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#inviteDoctorModal">
+                                <i class="bi bi-heart-pulse me-1"></i> Invite Doctor via Email
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-success rounded-3 fw-semibold" onclick="switchSection('receptionists')">
-                                <i class="bi bi-headset me-1"></i> Review Receptionists ({{ kpis.total_receptionists }})
+                            <button type="button" class="btn btn-sm btn-outline-success rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#inviteReceptionistModal">
+                                <i class="bi bi-headset me-1"></i> Invite Receptionist via Email
                             </button>
                         </div>
+                        {% if pending_invites %}
+                        <div class="border-top pt-2">
+                            <small class="fw-bold text-muted d-block mb-1">Active Sent Invitations ({{ pending_invites|length }})</small>
+                            {% for inv in pending_invites|slice:":5" %}
+                            <div class="d-flex justify-content-between align-items-center py-1 small border-bottom">
+                                <span class="text-truncate me-2">{{ inv.target_email }} <span class="badge bg-light text-dark border">{{ inv.purpose }}</span></span>
+                                <form method="POST" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="revoke_staff_invite">
+                                    <input type="hidden" name="invite_id" value="{{ inv.reset_id }}">
+                                    <input type="hidden" name="redirect_tab" value="settings">
+                                    <button type="submit" class="btn btn-xs btn-link text-danger p-0 small">Revoke</button>
+                                </form>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
                     </div>
 
                     <div class="dash-card p-4">
@@ -1758,7 +1790,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
             <div class="modal-header border-bottom">
-                <h5 class="modal-title fw-bold">Generate Verified Doctor Invite</h5>
+                <h5 class="modal-title fw-bold"><i class="bi bi-heart-pulse-fill text-primary me-2"></i>Send Doctor Email Invitation</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form method="POST">
@@ -1768,21 +1800,28 @@
                 <input type="hidden" name="redirect_tab" value="doctors">
                 <div class="modal-body row g-3">
                     <div class="col-12">
-                        <label class="form-label small fw-bold">Doctor's Official Email</label>
-                        <input type="email" name="invite_email" class="form-control" placeholder="doctor@hospital.com" required>
+                        <label class="form-label small fw-bold">Doctor's Name (Optional)</label>
+                        <input type="text" name="invite_name" class="form-control" placeholder="e.g. Dr. Komal Sharma">
                     </div>
                     <div class="col-12">
-                        <label class="form-label small fw-bold">Assigned Department</label>
+                        <label class="form-label small fw-bold">Doctor's Email Address *</label>
+                        <input type="email" name="invite_email" class="form-control" placeholder="doctor@gmail.com" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Assigned Department *</label>
                         <select name="department_id" class="form-select" required>
                             {% for dept in departments %}
                             <option value="{{ dept.department_id }}">{{ dept.department_name }}</option>
                             {% endfor %}
                         </select>
                     </div>
+                    <div class="col-12">
+                        <small class="text-muted"><i class="bi bi-info-circle me-1"></i>An invitation link &amp; verification code will be emailed directly to the doctor.</small>
+                    </div>
                 </div>
                 <div class="modal-footer border-top">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-teal">Generate Private Link</button>
+                    <button type="submit" class="btn btn-teal"><i class="bi bi-send-fill me-1"></i> Generate &amp; Send Invitation</button>
                 </div>
             </form>
         </div>
@@ -1794,7 +1833,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
             <div class="modal-header border-bottom">
-                <h5 class="modal-title fw-bold">Generate Verified Receptionist Invite</h5>
+                <h5 class="modal-title fw-bold"><i class="bi bi-headset text-success me-2"></i>Send Receptionist Email Invitation</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form method="POST">
@@ -1802,13 +1841,22 @@
                 <input type="hidden" name="action" value="generate_staff_invite">
                 <input type="hidden" name="invite_role" value="Receptionist">
                 <input type="hidden" name="redirect_tab" value="receptionists">
-                <div class="modal-body">
-                    <label class="form-label small fw-bold">Receptionist's Official Email</label>
-                    <input type="email" name="invite_email" class="form-control" placeholder="reception@hospital.com" required>
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Receptionist's Name (Optional)</label>
+                        <input type="text" name="invite_name" class="form-control" placeholder="e.g. Priya Patel">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Receptionist's Email Address *</label>
+                        <input type="email" name="invite_email" class="form-control" placeholder="receptionist@gmail.com" required>
+                    </div>
+                    <div class="col-12">
+                        <small class="text-muted"><i class="bi bi-info-circle me-1"></i>An invitation link &amp; verification code will be emailed directly to the receptionist.</small>
+                    </div>
                 </div>
                 <div class="modal-footer border-top">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-teal">Generate Private Link</button>
+                    <button type="submit" class="btn btn-teal"><i class="bi bi-send-fill me-1"></i> Generate &amp; Send Invitation</button>
                 </div>
             </form>
         </div>

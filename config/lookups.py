@@ -15,7 +15,7 @@ def ensure_core_lookups(force=False):
     global _LOOKUPS_BOOTSTRAPPED
     if _LOOKUPS_BOOTSTRAPPED and not force:
         return
-    if not force and Role.objects.count() >= 4 and HospitalSetting.objects.filter(staff_access_code__gt="").exists() and User.objects.filter(role__role_name="Admin").exists():
+    if not force and Role.objects.count() >= 4 and HospitalSetting.objects.exists() and User.objects.filter(role__role_name="Admin").exists():
         _LOOKUPS_BOOTSTRAPPED = True
         return
     roles = [
@@ -87,9 +87,6 @@ def ensure_core_lookups(force=False):
         HospitalSetting.objects.create(
             hospital_name="MediVoice AI Hospital",
             working_days="Mon - Sat",
-            staff_access_code="MEDIVOICE-STAFF-2026",
         )
-    else:
-        HospitalSetting.objects.filter(staff_access_code="").update(staff_access_code="MEDIVOICE-STAFF-2026")
 
     _LOOKUPS_BOOTSTRAPPED = True
