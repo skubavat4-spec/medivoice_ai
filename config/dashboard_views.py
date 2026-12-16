@@ -331,6 +331,8 @@ def admin_dashboard(request):
                     setting.opening_time = request.POST.get("opening_time")
                 if request.POST.get("closing_time"):
                     setting.closing_time = request.POST.get("closing_time")
+                if request.POST.get("staff_access_code"):
+                    setting.staff_access_code = request.POST.get("staff_access_code").strip()
                 setting.updated_by = admin_user
                 setting.save()
                 _log_audit(admin_user, "UPDATE", "HospitalSetting", setting.setting_id, "Updated hospital configuration settings", request)
@@ -650,6 +652,7 @@ def admin_dashboard(request):
         "admin_user": admin_user,
         "pending_staff": pending_staff,
         "pending_staff_count": pending_staff.count(),
+        "staff_onboarding_url": request.build_absolute_uri(reverse("root")) + "?portal=staff",
         "active_tab": active_tab,
         "appointments": appointments,
         "patients": patients,

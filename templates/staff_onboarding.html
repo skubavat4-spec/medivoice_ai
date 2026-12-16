@@ -1,0 +1,201 @@
+{% extends "auth_base.html" %}
+
+{% block title %}Hospital Staff Onboarding - MediVoice AI{% endblock %}
+
+{% block content %}
+<style>
+.auth-bg-wrapper { width: 100%; padding: 32px 15px; }
+.auth-card-custom {
+    border-radius: 24px;
+    border: 1px solid rgba(8, 127, 140, 0.12);
+    box-shadow: 0 25px 60px -15px rgba(8, 127, 140, 0.18), 0 0 1px 1px rgba(8, 127, 140, 0.08);
+    overflow: hidden;
+    background: #ffffff;
+}
+.auth-showcase-panel {
+    background: linear-gradient(145deg, #183153 0%, #0b4f58 55%, #087f8c 100%);
+    color: #ffffff;
+}
+.staff-role-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.staff-role-btn {
+    border: 2px solid #e2e8f0;
+    background: #f8fafc;
+    border-radius: 14px;
+    padding: 12px;
+    text-align: center;
+    cursor: pointer;
+    font-weight: 700;
+    color: #334155;
+}
+.staff-role-btn.active {
+    border-color: #087f8c;
+    background: #e6f7f5;
+    color: #065b64;
+}
+.btn-primary-teal {
+    background: linear-gradient(135deg, #087f8c 0%, #066772 100%);
+    border: none;
+    color: #ffffff;
+    font-weight: 700;
+}
+</style>
+
+<div class="auth-bg-wrapper">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-12 col-lg-11 col-xl-10">
+                <div class="card auth-card-custom">
+                    <div class="row g-0">
+                        <div class="col-lg-4 auth-showcase-panel p-4 p-md-5 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill bg-white bg-opacity-25 small fw-bold mb-4">
+                                    <i class="bi bi-shield-lock-fill text-info"></i>
+                                    <span>STAFF SELF-REGISTRATION</span>
+                                </div>
+                                <h2 class="fw-bold mb-3" style="font-size:1.65rem;">Authorized Clinical Onboarding</h2>
+                                <p class="text-white text-opacity-75 small mb-4">
+                                    Private portal for Doctors and Receptionists. Triple-layer protection ensures zero unauthorized registrations:
+                                </p>
+                                <div class="p-3 rounded-4 bg-white bg-opacity-10 small mb-2">
+                                    <strong>1. Hospital Staff Access Code</strong><br>
+                                    <span class="text-white text-opacity-75">Shared internally by Hospital Admin.</span>
+                                </div>
+                                <div class="p-3 rounded-4 bg-white bg-opacity-10 small mb-2">
+                                    <strong>2. License / Employee ID + OTP</strong><br>
+                                    <span class="text-white text-opacity-75">Email OTP verified before registration.</span>
+                                </div>
+                                <div class="p-3 rounded-4 bg-white bg-opacity-10 small">
+                                    <strong>3. 1-Click Admin Approval</strong><br>
+                                    <span class="text-white text-opacity-75">Account remains locked until Admin confirms.</span>
+                                </div>
+                            </div>
+                            <div class="mt-4 pt-3 border-top border-white border-opacity-25 small">
+                                <a href="{% url 'login' %}" class="text-white fw-bold text-decoration-none">&larr; Back to Login</a>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-8 p-4 p-md-5 bg-white">
+                            <h2 class="fw-bold text-dark mb-1">Staff Account Registration</h2>
+                            <p class="text-muted small mb-3">Doctors &amp; Receptionists can self-register here with the Hospital Staff Access Code.</p>
+
+                            {% if error %}
+                            <div class="alert alert-danger rounded-3 p-3 small fw-semibold mb-3">
+                                <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ error }}
+                            </div>
+                            {% endif %}
+
+                            <form method="POST" action="{% url 'staff_onboarding' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="role" id="staffRoleInput" value="{{ selected_role|default:'Doctor' }}">
+
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold text-dark">Select Staff Role</label>
+                                    <div class="staff-role-grid">
+                                        <button type="button" class="staff-role-btn" data-role="Doctor" onclick="selectStaffRole('Doctor')">
+                                            <i class="bi bi-heart-pulse-fill text-primary me-1"></i> Doctor
+                                        </button>
+                                        <button type="button" class="staff-role-btn" data-role="Receptionist" onclick="selectStaffRole('Receptionist')">
+                                            <i class="bi bi-headset text-success me-1"></i> Receptionist
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold text-dark">Hospital Staff Access Code *</label>
+                                    <input type="password" name="staff_access_code" value="{{ form_data.staff_access_code|default:'' }}" class="form-control bg-light" placeholder="Enter Hospital Staff Verification Code" required>
+                                    <small class="text-muted">Ask your Hospital Admin for the official Staff Access Code.</small>
+                                </div>
+
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-dark">Full Name *</label>
+                                        <input type="text" name="full_name" value="{{ form_data.full_name|default:'' }}" class="form-control bg-light" placeholder="Dr. / Staff Full Name" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-dark">Phone (10 Digits Only) *</label>
+                                        <input type="text" name="phone" value="{{ form_data.phone|default:'' }}" class="form-control bg-light" maxlength="10" minlength="10" pattern="[0-9]{10}" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" placeholder="9876543210" required>
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold text-dark">Official Email (OTP Sent Here) *</label>
+                                    <input type="email" name="email" value="{{ form_data.email|default:'' }}" class="form-control bg-light" placeholder="staff@hospital.com" required>
+                                </div>
+
+                                <div id="staffDoctorFields" class="row g-3 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-dark">Department *</label>
+                                        <select name="department_id" class="form-select bg-light">
+                                            {% for dept in departments %}
+                                            <option value="{{ dept.department_id }}" {% if form_data.department_id|stringformat:"s" == dept.department_id|stringformat:"s" %}selected{% endif %}>{{ dept.department_name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-dark">Medical License / Reg. No *</label>
+                                        <input type="text" name="license_number" id="staffLicInput" value="{{ form_data.license_number|default:'' }}" class="form-control bg-light" placeholder="e.g. MCI-2026-4412">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold text-dark">Qualification</label>
+                                        <input type="text" name="qualification" value="{{ form_data.qualification|default:'MBBS, MD' }}" class="form-control bg-light">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold text-dark">Specialization</label>
+                                        <input type="text" name="specialization" value="{{ form_data.specialization|default:'Specialist' }}" class="form-control bg-light">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold text-dark">Experience (Yrs)</label>
+                                        <input type="number" name="experience_years" min="0" value="{{ form_data.experience_years|default:'3' }}" class="form-control bg-light">
+                                    </div>
+                                </div>
+
+                                <div id="staffRecFields" class="row g-3 mb-3 d-none">
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-dark">Hospital Staff / Employee ID *</label>
+                                        <input type="text" name="staff_id" id="staffEmpInput" value="{{ form_data.staff_id|default:'' }}" class="form-control bg-light" placeholder="e.g. HOSP-REC-104">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-dark">Designation</label>
+                                        <input type="text" name="designation" value="{{ form_data.designation|default:'Front Desk Coordinator' }}" class="form-control bg-light">
+                                    </div>
+                                </div>
+
+                                <div class="row g-3 mb-4">
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-dark">Password (Min 8 chars) *</label>
+                                        <input type="password" name="password" minlength="8" class="form-control bg-light" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold text-dark">Confirm Password *</label>
+                                        <input type="password" name="confirm_password" minlength="8" class="form-control bg-light" required>
+                                    </div>
+                                </div>
+
+                                <button type="submit" class="btn btn-primary-teal w-100 py-2 rounded-3 fs-6" id="staffSubmitBtn">
+                                    Send OTP &amp; Submit Doctor Registration &rarr;
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function selectStaffRole(role) {
+    document.getElementById('staffRoleInput').value = role;
+    document.querySelectorAll('.staff-role-btn').forEach(b => b.classList.toggle('active', b.dataset.role === role));
+    const isDoc = (role === 'Doctor');
+    document.getElementById('staffDoctorFields').classList.toggle('d-none', !isDoc);
+    document.getElementById('staffRecFields').classList.toggle('d-none', isDoc);
+    document.getElementById('staffLicInput').required = isDoc;
+    document.getElementById('staffEmpInput').required = !isDoc;
+    document.getElementById('staffSubmitBtn').textContent = `Send OTP & Submit ${role} Registration ->`;
+}
+document.addEventListener('DOMContentLoaded', () => {
+    selectStaffRole(document.getElementById('staffRoleInput').value || 'Doctor');
+});
+</script>
+{% endblock %}

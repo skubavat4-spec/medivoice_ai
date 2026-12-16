@@ -17,6 +17,7 @@ from .views import (
     request_change_email_view,
     root_view,
     services,
+    staff_onboarding_view,
     staff_register_view,
     verify_otp_view,
 )
@@ -39,6 +40,7 @@ urlpatterns = [
     path('api/assistant/', assistant_api, name='assistant_api'),
     path('login/', login_view, name='login'),
     path('register/', register_view, name='register'),
+    path('staff-onboarding/', staff_onboarding_view, name='staff_onboarding'),
     path('staff-register/<str:token>/', staff_register_view, name='staff_register'),
     path('verify-otp/', verify_otp_view, name='verify_otp'),
     path('cancel-otp/', cancel_otp_view, name='cancel_otp'),

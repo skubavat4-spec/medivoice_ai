@@ -2,15 +2,22 @@ from django.contrib.auth.hashers import make_password
 
 from accounts.models import Role, User
 from assistant.models import IntentCategory
-from hospital.models import Department
+from hospital.models import Department, HospitalSetting
 from patientcare.models import HealthReportType
 
 ADMIN_DEFAULT_EMAIL = "pythonproject620@gmail.com"
 ADMIN_DEFAULT_PASSWORD = "MediVoice@2026"
+_LOOKUPS_BOOTSTRAPPED = False
 
 
-def ensure_core_lookups():
-    """Ensure core lookup rows and the single system Admin account exist."""
+def ensure_core_lookups(force=False):
+    """Ensure core lookup rows and the single system Admin account exist (cached per worker)."""
+    global _LOOKUPS_BOOTSTRAPPED
+    if _LOOKUPS_BOOTSTRAPPED and not force:
+        return
+    if not force and Role.objects.count() >= 4 and HospitalSetting.objects.filter(staff_access_code__gt="").exists() and User.objects.filter(role__role_name="Admin").exists():
+        _LOOKUPS_BOOTSTRAPPED = True
+        return
     roles = [
         ("Admin", "Hospital system administrator"),
         ("Doctor", "Medical specialist and consulting physician"),
@@ -75,3 +82,14 @@ def ensure_core_lookups():
             intent_name=iname,
             defaults={"description": idesc, "status": "Active"},
         )
+
+    if not HospitalSetting.objects.exists():
+        HospitalSetting.objects.create(
+            hospital_name="MediVoice AI Hospital",
+            working_days="Mon - Sat",
+            staff_access_code="MEDIVOICE-STAFF-2026",
+        )
+    else:
+        HospitalSetting.objects.filter(staff_access_code="").update(staff_access_code="MEDIVOICE-STAFF-2026")
+
+    _LOOKUPS_BOOTSTRAPPED = True

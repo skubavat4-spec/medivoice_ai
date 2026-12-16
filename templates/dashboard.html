@@ -1683,8 +1683,24 @@
                     </div>
 
                     <div class="dash-card p-4 mb-4">
-                        <h6 class="fw-bold mb-2"><i class="bi bi-shield-check text-success me-2"></i>Staff Anti-Fraud Approval</h6>
-                        <p class="text-muted small mb-3">Doctors &amp; Receptionists self-register using Medical License / Staff ID and Email OTP, then require your 1-click approval before accessing dashboards.</p>
+                        <h6 class="fw-bold mb-2"><i class="bi bi-shield-check text-success me-2"></i>Hidden Staff Onboarding Portal</h6>
+                        <p class="text-muted small mb-2">Doctor &amp; Receptionist options are <strong>hidden from public registration</strong>. Share this single reusable portal link + Hospital Staff Access Code with genuine staff:</p>
+                        <div class="input-group input-group-sm mb-2">
+                            <input type="text" id="staffPortalUrlInput" class="form-control bg-light" value="{{ staff_onboarding_url }}" readonly>
+                            <button type="button" class="btn btn-outline-primary fw-semibold" onclick="navigator.clipboard.writeText(document.getElementById('staffPortalUrlInput').value); this.innerText='Copied!';">Copy URL</button>
+                        </div>
+                        <form method="POST" class="row g-2 align-items-center mb-3">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="update_hospital_settings">
+                            <input type="hidden" name="redirect_tab" value="settings">
+                            <input type="hidden" name="hospital_name" value="{{ hospital_setting.hospital_name|default:'MediVoice AI Hospital' }}">
+                            <div class="col-8">
+                                <input type="text" name="staff_access_code" class="form-control form-control-sm" value="{{ hospital_setting.staff_access_code|default:'MEDIVOICE-STAFF-2026' }}" placeholder="Staff Access Code">
+                            </div>
+                            <div class="col-4">
+                                <button type="submit" class="btn btn-sm btn-outline-success w-100 rounded-3">Save Code</button>
+                            </div>
+                        </form>
                         <div class="d-grid gap-2">
                             <button type="button" class="btn btn-sm btn-outline-primary rounded-3 fw-semibold" onclick="switchSection('doctors')">
                                 <i class="bi bi-heart-pulse me-1"></i> Review Doctors ({{ kpis.total_doctors }})

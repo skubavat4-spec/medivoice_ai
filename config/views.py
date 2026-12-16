@@ -71,13 +71,17 @@ STAFF_INVITE_SALT = "medivoice-staff-invite-v1"
 
 def root_view(request):
     invite_token = (request.GET.get("invite") or "").strip()
-    return render(request, "spa_shell.html", {"invite_token": invite_token})
+    portal_mode = (request.GET.get("portal") or "").strip()
+    return render(request, "spa_shell.html", {"invite_token": invite_token, "portal_mode": portal_mode})
 
 
 def app_entry_view(request):
     invite_token = (request.GET.get("invite") or "").strip()
     if invite_token:
         return redirect("staff_register", token=invite_token)
+    portal_mode = (request.GET.get("portal") or "").strip()
+    if portal_mode == "staff":
+        return redirect("staff_onboarding")
     uid = request.session.get("app_user_id")
     role = request.session.get("app_user_role")
     if uid and role:
@@ -131,23 +135,90 @@ def login_view(request):
 
 
 def register_view(request):
-    """Self-registration for Patient, Doctor, and Receptionist with Email OTP + Admin approval for staff."""
+    """Public registration page — Patient registration ONLY (Doctor/Receptionist stay hidden)."""
     ensure_core_lookups()
     if request.session.get("app_user_id") and request.session.get("app_user_role"):
         return _redirect_by_role(request.session.get("app_user_role"))
 
-    departments = Department.objects.filter(status="Active").order_by("department_name")
     error = ""
-    selected_role = (request.GET.get("role") or "Patient").strip()
-    if selected_role not in ("Patient", "Doctor", "Receptionist"):
-        selected_role = "Patient"
     form_data = {}
 
     if request.method == "POST":
-        selected_role = (request.POST.get("role") or "Patient").strip()
-        if selected_role not in ("Patient", "Doctor", "Receptionist"):
-            selected_role = "Patient"
+        full_name = (request.POST.get("full_name") or "").strip()
+        phone = (request.POST.get("phone") or "").strip()
+        email = (request.POST.get("email") or "").strip().lower()
+        password = request.POST.get("password") or ""
+        confirm_password = request.POST.get("confirm_password") or ""
 
+        form_data = {
+            "full_name": full_name,
+            "phone": phone,
+            "email": email,
+            "gender": (request.POST.get("gender") or "").strip(),
+            "date_of_birth": request.POST.get("date_of_birth") or "",
+        }
+
+        if not full_name:
+            error = "Full name is required."
+        elif not re.fullmatch(r"\d{10}", phone):
+            error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
+        elif not email or "@" not in email:
+            error = "Please enter a valid email address."
+        elif len(password) < 8:
+            error = "Password must be at least 8 characters long."
+        elif password != confirm_password:
+            error = "Passwords do not match."
+        elif User.objects.filter(email__iexact=email).exists():
+            error = "An account with this email already exists. Please login."
+        elif User.objects.filter(phone=phone).exists():
+            error = "An account with this 10-digit phone number already exists."
+        else:
+            request.session["pending_register_data"] = {
+                "role": "Patient",
+                "full_name": full_name,
+                "phone": phone,
+                "email": email,
+                "password_hash": make_password(password),
+                "gender": form_data["gender"] or None,
+                "date_of_birth": form_data["date_of_birth"] or None,
+            }
+            sent, _, mail_err = _start_otp_flow(
+                request,
+                None,
+                "register_verify",
+                recipient_email=email,
+                recipient_name=full_name,
+                next_step="login",
+            )
+            if not sent:
+                request.session.pop("pending_register_data", None)
+                error = mail_err or "Could not send verification OTP to your email."
+            else:
+                messages.info(request, f"A 6-digit OTP has been sent to {email}. Verify it below to complete registration.")
+                return redirect("verify_otp")
+
+    return render(request, "register.html", {"error": error, "form_data": form_data})
+
+
+def staff_onboarding_view(request):
+    """Hidden self-registration portal for Doctors & Receptionists protected by Hospital Staff Access Code."""
+    ensure_core_lookups()
+    departments = Department.objects.filter(status="Active").order_by("department_name")
+    setting = HospitalSetting.objects.first()
+    expected_code = (setting.staff_access_code if setting and setting.staff_access_code else "MEDIVOICE-STAFF-2026").strip()
+
+    error = ""
+    selected_role = (request.GET.get("role") or "Doctor").strip()
+    if selected_role not in ("Doctor", "Receptionist"):
+        selected_role = "Doctor"
+    form_data = {}
+
+    if request.method == "POST":
+        selected_role = (request.POST.get("role") or "Doctor").strip()
+        if selected_role not in ("Doctor", "Receptionist"):
+            selected_role = "Doctor"
+
+        entered_code = (request.POST.get("staff_access_code") or "").strip()
         full_name = (request.POST.get("full_name") or "").strip()
         phone = (request.POST.get("phone") or "").strip()
         email = (request.POST.get("email") or "").strip().lower()
@@ -157,17 +228,16 @@ def register_view(request):
         dept_id = request.POST.get("department_id")
         license_number = (request.POST.get("license_number") or "").strip()
         qualification = (request.POST.get("qualification") or "MBBS, MD").strip()
-        specialization = (request.POST.get("specialization") or "Consultant").strip()
+        specialization = (request.POST.get("specialization") or "Specialist").strip()
         experience_years = (request.POST.get("experience_years") or "1").strip()
         staff_id = (request.POST.get("staff_id") or "").strip()
         designation = (request.POST.get("designation") or "Front Desk Coordinator").strip()
 
         form_data = {
+            "staff_access_code": entered_code,
             "full_name": full_name,
             "phone": phone,
             "email": email,
-            "gender": (request.POST.get("gender") or "").strip(),
-            "date_of_birth": request.POST.get("date_of_birth") or "",
             "department_id": dept_id,
             "license_number": license_number,
             "qualification": qualification,
@@ -177,18 +247,20 @@ def register_view(request):
             "designation": designation,
         }
 
-        if not full_name:
+        if not entered_code or entered_code != expected_code:
+            error = "Invalid Hospital Staff Access Code! Contact Hospital Admin for the official Staff Code."
+        elif not full_name:
             error = "Full name is required."
         elif not re.fullmatch(r"\d{10}", phone):
             error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
         elif not email or "@" not in email:
             error = "Please enter a valid email address."
         elif selected_role == "Doctor" and not license_number:
-            error = "Medical License / Registration Number is required for Doctor registration."
+            error = "Medical License / Registration Number is required."
         elif selected_role == "Doctor" and not dept_id:
-            error = "Please select your clinical department."
+            error = "Please select your department."
         elif selected_role == "Receptionist" and not staff_id:
-            error = "Hospital Staff / Employee ID is required for Receptionist registration."
+            error = "Hospital Staff / Employee ID is required."
         elif len(password) < 8:
             error = "Password must be at least 8 characters long."
         elif password != confirm_password:
@@ -204,8 +276,6 @@ def register_view(request):
                 "phone": phone,
                 "email": email,
                 "password_hash": make_password(password),
-                "gender": form_data["gender"] or None,
-                "date_of_birth": form_data["date_of_birth"] or None,
                 "department_id": int(dept_id) if (selected_role == "Doctor" and dept_id) else None,
                 "license_number": license_number,
                 "qualification": qualification,
@@ -214,11 +284,10 @@ def register_view(request):
                 "staff_id": staff_id,
                 "designation": designation,
             }
-            otp_purpose = "register_verify" if selected_role == "Patient" else "staff_verify"
             sent, _, mail_err = _start_otp_flow(
                 request,
                 None,
-                otp_purpose,
+                "staff_verify",
                 recipient_email=email,
                 recipient_name=full_name,
                 next_step="login",
@@ -227,12 +296,12 @@ def register_view(request):
                 request.session.pop("pending_register_data", None)
                 error = mail_err or "Could not send verification OTP to your email."
             else:
-                messages.info(request, f"A 6-digit OTP has been sent to {email}. Verify it below to complete your {selected_role} registration.")
+                messages.info(request, f"A 6-digit OTP has been sent to {email}. Verify it below to submit your {selected_role} registration.")
                 return redirect("verify_otp")
 
     return render(
         request,
-        "register.html",
+        "staff_onboarding.html",
         {
             "error": error,
             "form_data": form_data,
