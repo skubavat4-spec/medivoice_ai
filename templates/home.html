@@ -531,6 +531,30 @@
         margin-top: 40px;
     }
 }
+.lang-pill-group {
+    display: inline-flex;
+    background: #f1f5f9;
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    gap: 3px;
+}
+.lang-pill-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 4px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.lang-pill-btn.active {
+    background: linear-gradient(135deg, #087f8c, #0f2942);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(8, 127, 140, 0.25);
+}
 </style>
 
 <!-- Hero Section -->
@@ -649,7 +673,16 @@
                     </div>
 
                     <h5 class="fw-bold text-dark mb-1">MediVoice Neural AI Assistant</h5>
-                    <p class="text-muted small mb-2">Healthcare consultations via Voice & Text</p>
+                    <p class="text-muted small mb-2">English • हिन्दी • ગુજરાતી | Voice &amp; Text Booking</p>
+
+                    <!-- Language Switcher (English / Hindi / Gujarati) -->
+                    <div class="d-flex justify-content-center mb-2">
+                        <div class="lang-pill-group" role="group" aria-label="Assistant Language">
+                            <button type="button" class="lang-pill-btn active" data-lang="en" onclick="setAssistantLanguage('en')">English</button>
+                            <button type="button" class="lang-pill-btn" data-lang="hi" onclick="setAssistantLanguage('hi')">हिन्दी</button>
+                            <button type="button" class="lang-pill-btn" data-lang="gu" onclick="setAssistantLanguage('gu')">ગુજરાતી</button>
+                        </div>
+                    </div>
 
                     <!-- Animated Sound Wave -->
                     <div id="soundWaveBar" class="soundwave-container" title="Audio Waveform">
@@ -665,7 +698,14 @@
                     <!-- Bot Message Bubble -->
                     <div class="robot-chat-bubble" id="botSpeechBubble">
                         <i class="bi bi-chat-quote-fill me-1 text-teal"></i>
-                        <span id="botBubbleMessage">"Hello! I can schedule an appointment, check doctor timings, or answer hospital queries. Click below to start!"</span>
+                        <span id="botBubbleMessage">"Hello! Choose English, Hindi, or Gujarati above—I can answer health queries, share doctor timings, or book an appointment for Reception confirmation!"</span>
+                    </div>
+
+                    <!-- Pending Appointment Request Banner (shown automatically when AI creates a request) -->
+                    <div id="aiBookedBanner" class="alert alert-info py-2 px-3 rounded-3 small fw-semibold d-none mb-2 text-start">
+                        <i class="bi bi-calendar2-check-fill me-1"></i>
+                        <span id="aiBookedText"></span>
+                        <a href="{% url 'patient_profile' %}" class="ms-1 text-decoration-underline fw-bold">View Status &rarr;</a>
                     </div>
 
                     <!-- ==========================================
@@ -674,11 +714,11 @@
                     <div id="initialModeSelection" class="assistant-mode-selection">
                         <button type="button" class="assistant-mode-btn btn-mode-voice" onclick="startVoiceAssistant()">
                             <i class="bi bi-mic-fill fs-5"></i>
-                            <span>Start Voice Call</span>
+                            <span id="btnStartVoiceLabel">Start Voice Call</span>
                         </button>
                         <button type="button" class="assistant-mode-btn btn-mode-text" onclick="startTextAssistant()">
                             <i class="bi bi-chat-dots-fill fs-5"></i>
-                            <span>Chat with Text</span>
+                            <span id="btnStartTextLabel">Chat with Text</span>
                         </button>
                     </div>
 
@@ -696,14 +736,10 @@
                         </div>
 
                         <div class="live-transcript-box" id="liveTranscriptDisplay">
-                            Speak your health question or tap a quick topic below...
+                            Speak your health question, say 'Book appointment', or tap a quick topic below...
                         </div>
 
-                        <div class="d-flex flex-wrap justify-content-center gap-1 mb-2">
-                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="respondToVoiceInput('I have fever and headache')">Fever &amp; Headache</button>
-                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="respondToVoiceInput('Show hospital doctors and fees')">Doctors &amp; Fees</button>
-                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="respondToVoiceInput('Show my appointments and reports')">My Visits &amp; PDFs</button>
-                        </div>
+                        <div class="d-flex flex-wrap justify-content-center gap-1 mb-2" id="voiceQuickChips"></div>
 
                         <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
                             <button type="button" class="btn btn-sm text-secondary small p-0 text-decoration-none" onclick="startTextAssistant()">
@@ -722,21 +758,16 @@
                         
                         <!-- Chat Message History -->
                         <div class="chat-history-scroll" id="chatMessageLog">
-                            <div class="chat-msg chat-msg-bot">
-                                <strong>MediVoice:</strong> Hello! Ask me any <strong>health question</strong> (fever, headache, diet, BP) or <strong>hospital question</strong> (doctors, timings, your medicines &amp; reports).
+                            <div class="chat-msg chat-msg-bot" id="initialTextGreeting">
+                                <strong>MediVoice:</strong> Hello! Ask me any health question, check doctors &amp; reports, or say <strong>"Book appointment"</strong> in English, Hindi, or Gujarati.
                             </div>
                         </div>
 
-                        <div class="d-flex flex-wrap gap-1 mb-2">
-                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="quickAskBot('I have fever and headache, what should I do?')">Fever &amp; Headache</button>
-                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="quickAskBot('Show hospital departments and doctors')">Doctors &amp; Departments</button>
-                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="quickAskBot('Show my appointments, medicines and reports')">My Visits &amp; Reports</button>
-                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2" style="font-size:11px;" onclick="quickAskBot('Hospital timings and emergency number')">Timings &amp; Emergency</button>
-                        </div>
+                        <div class="d-flex flex-wrap gap-1 mb-2" id="textQuickChips"></div>
 
                         <!-- Chat Input Box -->
                         <form onsubmit="handleSendTextMessage(event)" class="chat-input-wrapper">
-                            <input type="text" id="chatInputMessage" placeholder="Ask health or hospital question..." autocomplete="off" required>
+                            <input type="text" id="chatInputMessage" placeholder="Ask health question or say Book appointment..." autocomplete="off" required>
                             <button type="submit" class="chat-send-btn" title="Send message">
                                 <i class="bi bi-send-fill"></i>
                             </button>
@@ -745,6 +776,9 @@
                         <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
                             <button type="button" class="btn btn-sm text-secondary small p-0 text-decoration-none" onclick="startVoiceAssistant()">
                                 <i class="bi bi-mic-fill me-1 text-teal"></i> Switch to Voice
+                            </button>
+                            <button type="button" class="btn btn-sm text-muted small p-0 text-decoration-none" onclick="speakTextReply(lastBotReply, selectedAssistantLang)">
+                                <i class="bi bi-volume-up-fill me-1 text-primary"></i> Read Last Reply
                             </button>
                             <button type="button" class="btn btn-sm text-muted small p-0 text-decoration-none" onclick="resetToStandby()">
                                 <i class="bi bi-arrow-left me-1"></i> Back
@@ -944,6 +978,152 @@ let isVoiceListening = false;
 let isVoiceModeActive = false;
 let isUserPaused = false;
 let isBotSpeaking = false;
+let selectedAssistantLang = "en";
+let lastBotReply = "";
+
+const LANG_CONFIG = {
+    en: {
+        speechCode: "en-IN",
+        standbyBubble: '"Hello! Choose English, Hindi, or Gujarati above—I can answer health queries, share doctor timings, or book an appointment for Reception confirmation!"',
+        voiceBubble: '"I am listening in English! Ask any health question or say Book Appointment."',
+        textBubble: '"English text assistant ready! Ask any health query or type Book Appointment."',
+        textGreeting: "Hello! Ask me any health question, check doctors & reports, or type 'Book appointment'.",
+        inputPlaceholder: "Ask health question or say Book appointment...",
+        voiceLabel: "Start Voice Call",
+        textLabel: "Chat with Text",
+        chips: [
+            ["Book Appointment", "Book an appointment"],
+            ["Fever & Headache", "I have fever and headache"],
+            ["Doctors & Fees", "Show hospital doctors and timings"],
+            ["My Reports", "Show my appointments and reports"]
+        ]
+    },
+    hi: {
+        speechCode: "hi-IN",
+        standbyBubble: '"नमस्ते! ऊपर भाषा चुनें — मैं स्वास्थ्य सवालों के जवाब दे सकता हूँ, डॉक्टर व समय बता सकता हूँ या अपॉइंटमेंट बुक कर सकता हूँ!"',
+        voiceBubble: '"मैं हिन्दी में सुन रहा हूँ! अपना स्वास्थ्य प्रश्न पूछें या अपॉइंटमेंट बुक करें कहें।"',
+        textBubble: '"हिन्दी चैट असिस्टेंट तैयार है! स्वास्थ्य प्रश्न पूछें या अपॉइंटमेंट बुक करने के लिए लिखें।"',
+        textGreeting: "नमस्ते! मुझसे स्वास्थ्य सलाह, डॉक्टर व समय पूछें, या 'अपॉइंटमेंट बुक करें' लिखें।",
+        inputPlaceholder: "हिन्दी में प्रश्न लिखें या अपॉइंटमेंट बुक करें...",
+        voiceLabel: "वॉइस कॉल शुरू करें",
+        textLabel: "टेक्स्ट चैट करें",
+        chips: [
+            ["अपॉइंटमेंट बुक करें", "मुझे अपॉइंटमेंट बुक करनी है"],
+            ["बुखार और सिरदर्द", "मुझे बुखार और सिर दर्द है"],
+            ["डॉक्टर और समय", "अस्पताल के डॉक्टर और समय बताएं"],
+            ["मेरी रिपोर्ट्स", "मेरे अपॉइंटमेंट और रिपोर्ट दिखाएं"]
+        ]
+    },
+    gu: {
+        speechCode: "gu-IN",
+        standbyBubble: '"નમસ્તે! ઉપર ભાષા પસંદ કરો — હું સ્વાસ્થ્ય સવાલોના જવાબ આપી શકું છું, ડોક્ટર અને સમય જણાવી શકું છું અથવા એપોઇન્ટમેન્ટ બુક કરી શકું છું!"',
+        voiceBubble: '"હું ગુજરાતીમાં સાંભળી રહ્યો છું! તમારો સ્વાસ્થ્ય સવાલ પૂછો અથવા એપોઇન્ટમેન્ટ બુક કરો બોલો."',
+        textBubble: '"ગુજરાતી ચેટ આસિસ્ટન્ટ તૈયાર છે! સ્વાસ્થ્ય પ્રશ્ન પૂછો અથવા એપોઇન્ટમેન્ટ બુક કરવા લખો."',
+        textGreeting: "નમસ્તે! મને સ્વાસ્થ્ય સલાહ, ડોક્ટર અને સમય પૂછો, અથવા 'એપોઇન્ટમેન્ટ બુક કરો' લખો.",
+        inputPlaceholder: "ગુજરાતીમાં પ્રશ્ન લખો અથવા એપોઇન્ટમેન્ટ બુક કરો...",
+        voiceLabel: "વૉઇસ કૉલ શરૂ કરો",
+        textLabel: "ટેક્સ્ટ ચેટ કરો",
+        chips: [
+            ["એપોઇન્ટમેન્ટ બુક કરો", "મારે એપોઇન્ટમેન્ટ બુક કરવી છે"],
+            ["તાવ અને માથાનો દુખાવો", "મને તાવ અને માથાનો દુખાવો છે"],
+            ["ડોક્ટર અને સમય", "હોસ્પિટલના ડોક્ટર અને સમય બતાવો"],
+            ["મારા રિપોર્ટ્સ", "મારી એપોઇન્ટમેન્ટ અને રિપોર્ટ બતાવો"]
+        ]
+    }
+};
+
+function renderQuickChips() {
+    const cfg = LANG_CONFIG[selectedAssistantLang] || LANG_CONFIG.en;
+    const vBox = document.getElementById("voiceQuickChips");
+    const tBox = document.getElementById("textQuickChips");
+    if (vBox) {
+        vBox.innerHTML = "";
+        cfg.chips.forEach(([label, query]) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-sm btn-light border rounded-pill py-0 px-2";
+            btn.style.fontSize = "11px";
+            btn.textContent = label;
+            btn.onclick = () => respondToVoiceInput(query);
+            vBox.appendChild(btn);
+        });
+    }
+    if (tBox) {
+        tBox.innerHTML = "";
+        cfg.chips.forEach(([label, query]) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-sm btn-light border rounded-pill py-0 px-2";
+            btn.style.fontSize = "11px";
+            btn.textContent = label;
+            btn.onclick = () => quickAskBot(query);
+            tBox.appendChild(btn);
+        });
+    }
+}
+
+function setAssistantLanguage(lang, skipAutoRestart) {
+    if (!LANG_CONFIG[lang]) lang = "en";
+    selectedAssistantLang = lang;
+    const cfg = LANG_CONFIG[lang];
+
+    document.querySelectorAll(".lang-pill-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.lang === lang);
+    });
+
+    const vLbl = document.getElementById("btnStartVoiceLabel");
+    const tLbl = document.getElementById("btnStartTextLabel");
+    const inp = document.getElementById("chatInputMessage");
+    const initGreet = document.getElementById("initialTextGreeting");
+    if (vLbl) vLbl.textContent = cfg.voiceLabel;
+    if (tLbl) tLbl.textContent = cfg.textLabel;
+    if (inp) inp.placeholder = cfg.inputPlaceholder;
+    if (initGreet) initGreet.innerHTML = `<strong>MediVoice:</strong> ${cfg.textGreeting}`;
+
+    const bubble = document.getElementById("botBubbleMessage");
+    if (bubble) {
+        if (isVoiceModeActive) bubble.innerText = cfg.voiceBubble;
+        else if (!document.getElementById("textActivePanel").classList.contains("d-none")) bubble.innerText = cfg.textBubble;
+        else bubble.innerText = cfg.standbyBubble;
+    }
+
+    renderQuickChips();
+
+    if (!skipAutoRestart && isVoiceModeActive && !isUserPaused && !isBotSpeaking) {
+        stopLiveSpeechRecognition();
+        startLiveSpeechRecognition();
+    }
+}
+
+function pickVoiceForLang(lang) {
+    if (!("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const targetPrefix = lang === "gu" ? "gu" : (lang === "hi" ? "hi" : "en");
+    return (
+        voices.find(v => (v.lang || "").toLowerCase() === `${targetPrefix}-in`)
+        || voices.find(v => (v.lang || "").toLowerCase().startsWith(targetPrefix))
+        || voices.find(v => (v.lang || "").toLowerCase().includes("en-in"))
+        || null
+    );
+}
+
+function speakTextReply(text, lang, onComplete) {
+    if (!text || !("speechSynthesis" in window)) {
+        if (onComplete) onComplete();
+        return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    const cfg = LANG_CONFIG[lang] || LANG_CONFIG.en;
+    utterance.lang = cfg.speechCode;
+    const matchedVoice = pickVoiceForLang(lang);
+    if (matchedVoice) utterance.voice = matchedVoice;
+    utterance.rate = 0.98;
+    utterance.onend = utterance.onerror = function () {
+        if (onComplete) onComplete();
+    };
+    window.speechSynthesis.speak(utterance);
+}
 
 function getCsrfToken() {
     const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
@@ -974,7 +1154,7 @@ function startVoiceAssistant() {
     badge.className = 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1 small fw-semibold';
     badge.innerHTML = '<i class="bi bi-record-fill text-success me-1"></i> Voice Call Active';
 
-    document.getElementById('botBubbleMessage').innerText = '"I am listening! Speak your health question, doctor query, or appointment request."';
+    document.getElementById('botBubbleMessage').innerText = LANG_CONFIG[selectedAssistantLang].voiceBubble;
     updatePauseResumeUI();
     startLiveSpeechRecognition();
 }
@@ -996,7 +1176,7 @@ function startTextAssistant() {
     badge.className = 'badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 small fw-semibold';
     badge.innerHTML = '<i class="bi bi-chat-dots-fill text-primary me-1"></i> Text Chat Mode';
 
-    document.getElementById('botBubbleMessage').innerText = '"Text assistant ready! Ask any health or hospital question below."';
+    document.getElementById('botBubbleMessage').innerText = LANG_CONFIG[selectedAssistantLang].textBubble;
 
     setTimeout(() => {
         document.getElementById('chatInputMessage').focus();
@@ -1021,7 +1201,7 @@ function resetToStandby() {
     badge.className = 'badge bg-light border text-secondary rounded-pill px-3 py-1 small fw-semibold';
     badge.innerHTML = '<i class="bi bi-circle-fill text-secondary me-1" style="font-size: 7px;"></i> Standby · Click to Start';
 
-    document.getElementById('botBubbleMessage').innerText = '"Hello! I can schedule an appointment, check doctor timings, or answer hospital queries. Click below to start!"';
+    document.getElementById('botBubbleMessage').innerText = LANG_CONFIG[selectedAssistantLang].standbyBubble;
 }
 
 function updatePauseResumeUI() {
@@ -1050,7 +1230,7 @@ function startLiveSpeechRecognition() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
         statusText.innerHTML = '<i class="bi bi-info-circle me-1"></i>Browser mic unavailable — tap a topic below or Switch to Text';
-        transcriptDisplay.innerText = 'Voice mic requires Chrome/Edge with HTTPS. You can also tap any quick topic below!';
+        transcriptDisplay.innerText = 'Voice mic requires Chrome/Edge with HTTPS. You can tap any quick topic below!';
         return;
     }
 
@@ -1058,11 +1238,11 @@ function startLiveSpeechRecognition() {
     speechRecognitionInstance = new SpeechRecognition();
     speechRecognitionInstance.continuous = false;
     speechRecognitionInstance.interimResults = true;
-    speechRecognitionInstance.lang = 'en-IN';
+    speechRecognitionInstance.lang = (LANG_CONFIG[selectedAssistantLang] || LANG_CONFIG.en).speechCode;
 
     speechRecognitionInstance.onstart = function() {
         isVoiceListening = true;
-        statusText.innerHTML = '<i class="bi bi-soundwave me-1"></i>AI Listening... Speak naturally!';
+        statusText.innerHTML = `<i class="bi bi-soundwave me-1"></i>Listening (${speechRecognitionInstance.lang})... Speak naturally!`;
         transcriptDisplay.innerText = 'Listening...';
     };
 
@@ -1137,16 +1317,28 @@ async function queryAssistantBackend(text, channel) {
                 "Content-Type": "application/json",
                 "X-CSRFToken": getCsrfToken()
             },
-            body: JSON.stringify({ message: text, channel: channel })
+            body: JSON.stringify({ message: text, channel: channel, language: selectedAssistantLang })
         });
         const contentType = resp.headers.get("content-type") || "";
         if (!contentType.includes("application/json")) {
-            return "Unable to reach MediVoice assistant (session refresh needed). Please reload the page.";
+            return { reply: "Unable to reach MediVoice assistant (session refresh needed). Please reload the page.", language: selectedAssistantLang };
         }
         const data = await resp.json();
-        return data.reply || "How can I assist you today?";
+        if (data.language && LANG_CONFIG[data.language] && data.language !== selectedAssistantLang) {
+            setAssistantLanguage(data.language, true);
+        }
+        if (data.booked_code) {
+            const banner = document.getElementById("aiBookedBanner");
+            const txt = document.getElementById("aiBookedText");
+            if (banner && txt) {
+                txt.textContent = `Request ${data.booked_code} submitted (Pending Receptionist confirmation).`;
+                banner.classList.remove("d-none");
+            }
+        }
+        lastBotReply = data.reply || "How can I assist you today?";
+        return { reply: lastBotReply, language: data.language || selectedAssistantLang };
     } catch (e) {
-        return "Unable to reach MediVoice assistant right now. Please try again.";
+        return { reply: "Unable to reach MediVoice assistant right now. Please try again.", language: selectedAssistantLang };
     }
 }
 
@@ -1159,24 +1351,19 @@ async function respondToVoiceInput(spokenText) {
     transcriptDisplay.innerText = `You: "${spokenText}"`;
     statusText.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Thinking...';
 
-    const response = await queryAssistantBackend(spokenText, "Voice");
-    bubble.innerText = `"${response}"`;
-    transcriptDisplay.innerText = `MediVoice: "${response}"`;
+    const res = await queryAssistantBackend(spokenText, "Voice");
+    bubble.innerText = `"${res.reply}"`;
+    transcriptDisplay.innerText = `MediVoice: "${res.reply}"`;
 
     if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
         isBotSpeaking = true;
         statusText.innerHTML = '<i class="bi bi-volume-up-fill me-1"></i>MediVoice Speaking...';
-        const utterance = new SpeechSynthesisUtterance(response);
-        utterance.lang = 'en-IN';
-        utterance.rate = 1.0;
-        utterance.onend = utterance.onerror = function() {
+        speakTextReply(res.reply, res.language, function () {
             isBotSpeaking = false;
             if (isVoiceModeActive && !isUserPaused) {
                 startLiveSpeechRecognition();
             }
-        };
-        window.speechSynthesis.speak(utterance);
+        });
     } else if (isVoiceModeActive && !isUserPaused) {
         statusText.innerHTML = '<i class="bi bi-soundwave me-1"></i>Click AI Robot to speak again';
     }
@@ -1198,19 +1385,29 @@ async function handleSendTextMessage(e) {
     input.value = '';
     chatLog.scrollTop = chatLog.scrollHeight;
 
-    const botReply = await queryAssistantBackend(userQuery, "Text");
+    const res = await queryAssistantBackend(userQuery, "Text");
     const botMsgDiv = document.createElement('div');
     botMsgDiv.className = 'chat-msg chat-msg-bot';
-    botMsgDiv.innerHTML = `<strong>MediVoice:</strong> ${botReply}`;
+    const strongEl = document.createElement('strong');
+    strongEl.textContent = 'MediVoice: ';
+    botMsgDiv.appendChild(strongEl);
+    botMsgDiv.appendChild(document.createTextNode(res.reply));
     chatLog.appendChild(botMsgDiv);
     chatLog.scrollTop = chatLog.scrollHeight;
 
-    document.getElementById('botBubbleMessage').innerText = `"${botReply}"`;
+    document.getElementById('botBubbleMessage').innerText = `"${res.reply}"`;
 }
 
 function quickAskBot(promptText) {
     document.getElementById('chatInputMessage').value = promptText;
     handleSendTextMessage(new Event('submit'));
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+    renderQuickChips();
+    if ("speechSynthesis" in window) {
+        window.speechSynthesis.getVoices();
+    }
+});
 </script>
 {% endblock %}

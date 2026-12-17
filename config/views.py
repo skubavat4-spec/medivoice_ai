@@ -16,6 +16,7 @@ from appointments.models import Appointment
 from assistant.models import AssistantMessage, AssistantSession, IntentCategory
 from django.conf import settings
 from config.appointment_emails import process_due_appointment_reminders
+from config.assistant_engine import process_assistant_turn
 from config.lookups import ensure_core_lookups
 from config.otp_service import PURPOSE_LABELS, get_resend_cooldown_remaining, issue_otp, verify_otp
 from config.pdf_utils import generate_medical_pdf
@@ -1018,62 +1019,6 @@ def download_report_pdf(request, report_id):
     return resp
 
 
-def _match_health_guidance(q: str):
-    health_rules = [
-        (("fever", "bukhar", "temperature", "viral", "chills", "body ache", "body pain"), "General Medicine",
-         "For fever & body ache: stay well hydrated (water, ORS, coconut water, warm soups), rest properly, wear light breathable clothes, and monitor temperature every 4-6 hours. Visit Emergency or General Medicine immediately if fever crosses 103 F, lasts more than 3 days, or causes severe weakness/breathing trouble."),
-        (("cold", "cough", "khansi", "jukam", "sore throat", "flu", "throat", "runny nose", "sinus", "congestion"), "General Medicine",
-         "For cold, cough & sore throat: drink warm water/ginger-tulsi tea, do warm salt-water gargles 2-3 times a day, and take steam inhalation before sleep. Consult a doctor if cough lasts over 7 days, produces yellow/green phlegm, or causes chest tightness."),
-        (("headache", "migraine", "sir dard", "sar dard", "dizzy", "dizziness", "vertigo", "chakkar"), "Neurology",
-         "For headache/migraine: rest in a quiet, dark room, hydrate well, avoid bright mobile/laptop screens, and check blood pressure if dizzy. Consult Neurology urgently if headache is sudden/severe or comes with blurred vision, vomiting, or numbness."),
-        (("chest pain", "heart", "bp", "blood pressure", "hypertension", "palpitation", "breath", "chhati"), "Cardiology",
-         "Heart & BP Guidance: Sit calmly, measure BP without excess salt/caffeine, and avoid heavy exertion. URGENT WARNING: If you feel crushing chest pain, sweating, pain radiating to left arm/jaw, or severe shortness of breath, go to Emergency / Cardiology immediately."),
-        (("stomach", "acidity", "gas", "pet dard", "vomit", "vomiting", "diarrhea", "loose motion", "ulcer", "digestion", "constipation", "nausea"), "General Medicine",
-         "For stomach pain, gas or acidity: eat light bland meals (khichdi, curd rice, banana, toast), sip ORS slowly after loose motions/vomiting, and avoid spicy/oily food or lying flat right after meals. See a doctor if pain is sharp or persists >24 hours."),
-        (("sugar", "diabetes", "insulin", "glucose", "hb1ac", "hba1c"), "General Medicine",
-         "Diabetes Management: Monitor fasting & post-meal blood sugar regularly, prefer high-fiber low-glycemic foods (whole grains, green vegetables, sprouts), never skip prescribed doses, and walk 30 minutes daily."),
-        (("thyroid", "tsh", "hypothyroid", "hyperthyroid"), "General Medicine",
-         "Thyroid Care: Take thyroid medication empty stomach at the same time daily (wait 30-45 mins before breakfast/tea) and repeat TSH profile every 3-6 months as advised by your physician."),
-        (("skin", "rash", "allergy", "itching", "khujli", "acne", "eczema", "fungal", "hair fall"), "Dermatology",
-         "Skin Care: Avoid scratching, wash gently with mild fragrance-free cleanser, keep skin dry in humid areas, and wear cotton clothes. Consult Dermatology rather than applying over-the-counter steroid creams."),
-        (("bone", "joint", "knee", "back pain", "kamar dard", "fracture", "neck", "ortho", "sprain", "arthritis", "muscle"), "Orthopedics",
-         "Bone & Joint Care: Rest the painful joint, apply an ice pack for 15 minutes on fresh swelling (or warm compress for stiffness), and keep spine posture upright. Visit Orthopedics for persistent pain, injury swelling, or difficulty walking."),
-        (("child", "baby", "kid", "pediatric", "baccha", "vaccination", "vaccine", "infant"), "Pediatrics",
-         "Child Care: Keep fluids/ORS steady and watch feeding, urine output, and activity level closely. Visit Pediatrics urgently if a child has high fever, persistent vomiting, rash, or rapid breathing."),
-        (("eye", "vision", "blurred", "red eye", "aankh"), "General Medicine",
-         "Eye Care: Do not rub irritated eyes, rinse gently with clean sterile water/lubricating drops, and limit screen glare. Consult a doctor immediately for sudden blurred vision, severe eye pain, or light sensitivity."),
-        (("ear", "kaan", "hearing", "ent", "tonsil", "nose bleed"), "General Medicine",
-         "ENT Guidance: Keep the ear dry, do not insert cotton buds or sharp objects inside the ear canal, and seek medical evaluation for persistent earache, discharge, or ringing."),
-        (("tooth", "teeth", "dental", "gum", "daant"), "General Medicine",
-         "Dental Care: Rinse gently with warm salt water, brush softly twice daily, and avoid very hot/cold or sugary foods until a dentist checks the tooth or swollen gums."),
-        (("sleep", "insomnia", "stress", "anxiety", "depression", "tension", "neend"), "Neurology",
-         "Sleep & Mental Wellness: Keep a fixed sleep schedule, avoid caffeine/screens 1 hour before bed, practice slow deep breathing (4-7-8), and speak openly with a doctor if stress or sleeplessness lasts >2 weeks."),
-        (("weakness", "tired", "fatigue", "kamzori", "vitamin", "anemia", "hemoglobin", "iron", "d3", "b12"), "General Medicine",
-         "Fatigue & Nutrition: Weakness often improves with iron-rich greens/dates, protein, Vitamin D/B12 checkups (CBC + Vitamin profile), and 7-8 hours of quality sleep. Ask your doctor for a routine blood panel if fatigue persists."),
-        (("urine", "uti", "burning", "kidney", "stone", "peshab"), "General Medicine",
-         "Urinary & Kidney Care: Drink plenty of clean water throughout the day, do not hold urine, and maintain hygiene. Visit a doctor promptly if burning urination comes with fever, chills, or lower back pain."),
-        (("diet", "water", "nutrition", "exercise", "health", "wellness", "healthy", "weight", "fitness", "bmi"), "General Medicine",
-         "Healthy Lifestyle Guide: Drink 2.5-3L water daily, fill half your plate with seasonal vegetables & salads, include daily protein (dal, paneer, eggs, sprouts), sleep 7-8 hours, and exercise 30 minutes daily."),
-    ]
-    for keywords, dept_name, advice in health_rules:
-        if any(k in q for k in keywords):
-            return dept_name, advice
-    return None, None
-
-
-def _is_greeting_or_thanks(q: str):
-    clean = re.sub(r"[^a-z\s]", "", q).strip()
-    greetings = {"hi", "hello", "hey", "hii", "hiii", "namaste", "good morning", "good afternoon", "good evening", "hola"}
-    thanks = {"thanks", "thank you", "thankyou", "thx", "ok thanks", "okay thank you"}
-    if clean in greetings or any(clean.startswith(g + " ") for g in ("hi", "hello", "hey", "namaste")):
-        return "greet"
-    if clean in thanks or "thank" in clean:
-        return "thanks"
-    if any(p in clean for p in ("how are you", "who are you", "what can you do", "help me", "help")):
-        return "help"
-    return None
-
-
 def assistant_api(request):
     user = _get_logged_in_user(request)
     if not user:
@@ -1089,125 +1034,20 @@ def assistant_api(request):
     channel = payload.get("channel", "Text")
     if channel not in ("Voice", "Text"):
         channel = "Text"
+    explicit_lang = payload.get("language")
     if not text:
         return JsonResponse({"reply": "Please type or speak your health or hospital question so I can help."})
 
-    q = text.lower()
-    patient_profile = PatientProfile.objects.filter(user=user).first()
-    setting = HospitalSetting.objects.first()
-    docs = DoctorProfile.objects.select_related("user", "department").filter(user__account_status="Active").order_by("doctor_code")
-    depts = Department.objects.filter(status="Active").order_by("department_name")
-
-    intent_name = "hospital_faq"
-    reply = ""
-
-    # 1. Greetings, Thanks & Assistant Capabilities
-    conv_type = _is_greeting_or_thanks(q)
-    if conv_type == "greet":
-        reply = (
-            f"Hello {user.full_name}! Main MediVoice AI Assistant hoon. "
-            f"Aap mujhse health symptoms (fever, headache, BP, stomach, skin), available doctors & timings, ya apne appointments, medicines aur PDF reports ke baare mein pooch sakte hain."
-        )
-    elif conv_type == "thanks":
-        reply = f"You're very welcome, {user.full_name}! Take good care of your health. Ask anytime if you need help."
-    elif conv_type == "help":
-        reply = (
-            f"Hi {user.full_name}! I can help you with: "
-            f"(1) Health guidance for symptoms like fever, cough, migraine, acidity, diabetes, BP, skin or joint pain; "
-            f"(2) Live list of active hospital doctors, departments, consultation fees & OPD timings; "
-            f"(3) Your own upcoming appointments, prescribed medicines, follow-up dates & PDF lab reports."
-        )
-
-    # 2. Check Patient's own medical records / appointments / reports / medicines / follow-ups
-    elif any(w in q for w in ("my ", "mera ", "meri ", "report", "pdf", "medicine", "dawai", "prescription", "follow", "visit", "status", "history")) and not any(w in q for w in ("book", "emergency")):
-        intent_name = "fetch_report"
-        if patient_profile:
-            appts = list(Appointment.objects.select_related("doctor__user", "department").filter(patient=patient_profile).order_by("-appointment_date", "-appointment_time"))
-            visits = list(PatientVisit.objects.select_related("doctor__user").filter(patient=patient_profile).order_by("-visit_date"))
-            fu_qs = list(FollowUp.objects.filter(patient=patient_profile, status__in=["Upcoming", "Due"]).order_by("followup_date"))
-            reps = list(HealthReport.objects.select_related("report_type").filter(patient=patient_profile).order_by("-report_date"))
-
-            parts = [f"Care Summary for {user.full_name}:"]
-            if appts:
-                latest_a = appts[0]
-                parts.append(f"Appointments ({len(appts)} total) — Latest: {latest_a.doctor.user.full_name} ({latest_a.department.department_name}) on {latest_a.appointment_date.strftime('%d %b %Y')} [{latest_a.status}].")
-            else:
-                parts.append("No appointments booked yet.")
-            if visits:
-                meds = ", ".join(_format_prescription_lines(visits[0].treatment_notes)[:3])
-                parts.append(f"Visits ({len(visits)}) — Last diagnosis: {visits[0].diagnosis_notes or 'Consulted'}; Rx: {meds}.")
-            if fu_qs:
-                parts.append(f"Next Follow-up: {fu_qs[0].followup_date.strftime('%d %b %Y')} ({fu_qs[0].instructions or 'Check-up'}).")
-            if reps:
-                parts.append(f"Medical Reports ({len(reps)} PDF ready, latest: {reps[0].report_title}).")
-            parts.append("Visit your Profile page to view full prescriptions or download PDFs.")
-            reply = " ".join(parts)
-        else:
-            reply = f"You are logged in as {user.full_name} ({user.role.role_name}). Visit Profile to manage your records."
-
-    # 3. Check General Health Questions (English + Hinglish)
-    elif _match_health_guidance(q)[0] is not None:
-        intent_name = "general_health"
-        rec_dept, advice = _match_health_guidance(q)
-        dept_docs = docs.filter(department__department_name__icontains=rec_dept)
-        if dept_docs.exists():
-            doc_str = ", ".join(f"{d.user.full_name} (Fee ₹{d.consultation_fee or 500})" for d in dept_docs[:3])
-            reply = f"{advice} Recommended Department: {rec_dept}. Available specialist(s): {doc_str}. You can book an appointment from Profile -> Book Appointment."
-        else:
-            reply = f"{advice} Recommended Department: {rec_dept}. You can book an appointment from your Profile page."
-
-    # 4. Specific Department or Doctor Name Match
-    elif any(d.department_name.lower() in q for d in depts) or any(doc.user.full_name.lower().replace("dr.", "").strip() in q for doc in docs if len(doc.user.full_name.strip()) > 3):
-        intent_name = "doctor_timings"
-        matched_dept = next((d for d in depts if d.department_name.lower() in q), None)
-        matched_docs = docs.filter(department=matched_dept) if matched_dept else [
-            doc for doc in docs if doc.user.full_name.lower().replace("dr.", "").strip() in q
-        ]
-        if matched_docs:
-            doc_summaries = []
-            for d in list(matched_docs)[:5]:
-                avail = DoctorAvailability.objects.filter(doctor=d, status="Available").first()
-                slot_txt = f"{avail.day_of_week} {avail.start_time.strftime('%I:%M %p')}-{avail.end_time.strftime('%I:%M %p')}" if avail else "Standard OPD hours"
-                doc_summaries.append(f"{d.user.full_name} ({d.department.department_name}, {d.specialization}, Fee ₹{d.consultation_fee or 500}, {slot_txt})")
-            reply = "Matching Specialist(s): " + " | ".join(doc_summaries) + ". Book directly from Profile -> Book Appointment!"
-        else:
-            reply = f"{matched_dept.department_name} department is active ({matched_dept.description or 'Specialist Wing'}). Approved doctors will appear here once onboarded."
-
-    # 5. Appointment Booking queries
-    elif any(w in q for w in ("book", "appointment", "schedule", "slot")):
-        intent_name = "book_appointment"
-        if docs.exists():
-            doc_names = ", ".join(f"{d.user.full_name} ({d.department.department_name}, ₹{d.consultation_fee or 500})" for d in docs[:5])
-            reply = f"You can book an appointment anytime from Profile -> Book Appointment! Available doctors: {doc_names}."
-        else:
-            reply = "You can request appointments from your Profile -> Book Appointment tab once doctors are approved and active."
-
-    # 6. Hospital Departments, Doctors, Timings, Contact, Emergency
-    elif any(w in q for w in ("hospital", "department", "doctor", "specialist", "timing", "time", "hour", "emergency", "address", "contact", "phone", "service", "location", "fee", "fees", "ambulance")):
-        intent_name = "doctor_timings"
-        hosp_name = setting.hospital_name if setting else "MediVoice AI Hospital"
-        hours = f"{setting.opening_time.strftime('%I:%M %p')} - {setting.closing_time.strftime('%I:%M %p')} ({setting.working_days or 'Mon-Sat'})" if setting and setting.opening_time and setting.closing_time else "Mon-Sat OPD Hours (Emergency 24/7)"
-        emerg = setting.emergency_contact if setting and setting.emergency_contact else (setting.contact_number if setting and setting.contact_number else "Visit Contact Us page")
-        dept_list = ", ".join(d.department_name for d in depts)
-        doc_list = ", ".join(f"{d.user.full_name} ({d.department.department_name}, ₹{d.consultation_fee or 500})" for d in docs[:5]) if docs.exists() else "No doctors active yet"
-        addr = f" Address: {setting.hospital_address}." if setting and setting.hospital_address else ""
-        reply = f"{hosp_name} | OPD: {hours} | Emergency: {emerg}.{addr} Departments: {dept_list}. Doctors: {doc_list}."
-
-    else:
-        # Match Hospital FAQs dynamically
-        matched_faq = None
-        for faq in HospitalFAQ.objects.filter(status="Active"):
-            kws = [k.strip().lower() for k in (faq.keywords or "").split(",") if k.strip()]
-            if any(k in q for k in kws) or any(word in faq.question.lower() for word in q.split() if len(word) > 3):
-                matched_faq = faq
-                break
-        if matched_faq:
-            reply = matched_faq.answer
-        else:
-            reply = (
-                f"I didn't fully catch '{text}', {user.full_name}. "
-                f"You can ask me about symptoms (e.g. 'I have fever and headache'), hospital timings & emergency number, doctors/departments, or 'Show my appointments & reports'."
-            )
+    result = process_assistant_turn(
+        request,
+        user,
+        text,
+        channel=channel,
+        explicit_lang=explicit_lang,
+        format_prescriptions_fn=_format_prescription_lines,
+    )
+    reply = result["reply"]
+    intent_name = result.get("intent", "hospital_faq")
 
     session = AssistantSession.objects.filter(user=user, channel=channel, session_status="Active").first()
     if not session:
@@ -1232,7 +1072,7 @@ def assistant_api(request):
         intent=intent_obj,
         confidence_score=Decimal("0.9800"),
     )
-    return JsonResponse({"reply": reply})
+    return JsonResponse(result)
 
 
 def cron_appointment_reminders_view(request):
