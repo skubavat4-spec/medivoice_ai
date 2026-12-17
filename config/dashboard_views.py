@@ -173,7 +173,7 @@ def admin_dashboard(request):
                 email = request.POST.get("email", "").strip()
                 phone = request.POST.get("phone", "").strip()
                 qualification = request.POST.get("qualification", "").strip()
-                specialization = request.POST.get("specialization", "").strip()
+                specialization = (request.POST.get("specialization") or dept.department_name).strip()
                 experience = int(request.POST.get("experience_years") or 1)
                 fee = Decimal(request.POST.get("consultation_fee") or "500")
                 bio = request.POST.get("bio", "").strip()

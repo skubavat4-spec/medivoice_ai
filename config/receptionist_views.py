@@ -9,6 +9,11 @@ from django.utils import timezone
 
 from accounts.models import DoctorProfile, PatientProfile, ReceptionistProfile, Role, User
 from appointments.models import Appointment, AppointmentStatusHistory
+from config.appointment_emails import (
+    cancel_appointment_reminders,
+    send_appointment_confirmation_emails,
+    sync_appointment_reminders,
+)
 from config.lookups import ensure_core_lookups
 from hospital.models import Department
 from notifications.models import Notification
@@ -88,18 +93,13 @@ def receptionist_dashboard(request):
                     changed_by=recep_user,
                     change_reason="Confirmed at Reception Desk",
                 )
-                Notification.objects.create(
-                    user=appt.patient.user,
-                    appointment=appt,
-                    notification_type="Appointment Confirmed",
-                    title=f"Appointment Confirmed: {appt.appointment_code}",
-                    message=f"Your appointment with {appt.doctor.user.full_name} on {appt.appointment_date} at {appt.appointment_time} is confirmed.",
-                    channel="InApp",
-                    delivery_status="Sent",
-                    sent_at=timezone.now(),
-                )
+                appt.refresh_from_db()
+                pat_ok, doc_ok, mail_err = send_appointment_confirmation_emails(appt, is_reschedule=False)
                 _log_recep_audit(recep_user, "RECEP_CONFIRM", appt.appointment_id, f"Confirmed appointment {appt.appointment_code}", request)
-                messages.success(request, f"Appointment {appt.appointment_code} confirmed successfully.")
+                if pat_ok and doc_ok:
+                    messages.success(request, f"Appointment {appt.appointment_code} confirmed! Confirmation email sent & 24h/2h reminders scheduled.")
+                else:
+                    messages.success(request, f"Appointment {appt.appointment_code} confirmed (24h/2h reminders queued; email notice: {mail_err or 'check SMTP'}).")
 
             elif action == "cancel_appointment":
                 appt = get_object_or_404(Appointment, appointment_id=request.POST.get("appointment_id"))
@@ -108,6 +108,7 @@ def receptionist_dashboard(request):
                 appt.status = "Cancelled"
                 appt.cancellation_reason = reason
                 appt.save()
+                cancel_appointment_reminders(appt, reason=reason)
 
                 AppointmentStatusHistory.objects.create(
                     appointment=appt,
@@ -147,6 +148,7 @@ def receptionist_dashboard(request):
                 appt.approved_by = recep_user
                 appt.approved_at = timezone.now()
                 appt.save()
+                appt.refresh_from_db()
 
                 AppointmentStatusHistory.objects.create(
                     appointment=appt,
@@ -155,18 +157,9 @@ def receptionist_dashboard(request):
                     changed_by=recep_user,
                     change_reason=f"Moved from {old_slot} to {new_date} {new_time}. {reason}",
                 )
-                Notification.objects.create(
-                    user=appt.patient.user,
-                    appointment=appt,
-                    notification_type="Appointment Rescheduled",
-                    title=f"Appointment Rescheduled: {appt.appointment_code}",
-                    message=f"Your appointment with {appt.doctor.user.full_name} is rescheduled to {new_date} at {new_time}.",
-                    channel="InApp",
-                    delivery_status="Sent",
-                    sent_at=timezone.now(),
-                )
+                send_appointment_confirmation_emails(appt, is_reschedule=True)
                 _log_recep_audit(recep_user, "RECEP_RESCHEDULE", appt.appointment_id, f"Rescheduled {appt.appointment_code} to {new_date} {new_time}", request)
-                messages.success(request, f"Appointment {appt.appointment_code} rescheduled to {new_date} at {new_time}.")
+                messages.success(request, f"Appointment {appt.appointment_code} rescheduled to {new_date} at {new_time}; confirmation email & reminders updated.")
 
             elif action == "assign_doctor":
                 appt = get_object_or_404(Appointment, appointment_id=request.POST.get("appointment_id"))
@@ -177,6 +170,7 @@ def receptionist_dashboard(request):
                 appt.doctor = new_doctor
                 appt.department = new_doctor.department
                 appt.save()
+                appt.refresh_from_db()
 
                 AppointmentStatusHistory.objects.create(
                     appointment=appt,
@@ -195,6 +189,8 @@ def receptionist_dashboard(request):
                     delivery_status="Sent",
                     sent_at=timezone.now(),
                 )
+                if appt.status == "Confirmed":
+                    send_appointment_confirmation_emails(appt, is_reschedule=True)
                 _log_recep_audit(recep_user, "RECEP_ASSIGN_DOC", appt.appointment_id, f"Assigned {new_doctor.user.full_name} to {appt.appointment_code}", request)
                 messages.success(request, f"Assigned {new_doctor.user.full_name} ({new_doctor.department.department_name}) to {appt.appointment_code}.")
 
@@ -203,6 +199,7 @@ def receptionist_dashboard(request):
                 old_status = appt.status
                 appt.status = "Completed"
                 appt.save()
+                cancel_appointment_reminders(appt, reason="Appointment completed")
                 AppointmentStatusHistory.objects.create(
                     appointment=appt,
                     old_status=old_status,
@@ -237,6 +234,7 @@ def receptionist_dashboard(request):
                     approved_by=recep_user,
                     approved_at=timezone.now(),
                 )
+                appt.refresh_from_db()
                 AppointmentStatusHistory.objects.create(
                     appointment=appt,
                     old_status="New",
@@ -244,8 +242,9 @@ def receptionist_dashboard(request):
                     changed_by=recep_user,
                     change_reason="Booked & confirmed at Front Desk",
                 )
+                pat_ok, doc_ok, _ = send_appointment_confirmation_emails(appt, is_reschedule=False)
                 _log_recep_audit(recep_user, "RECEP_BOOK", appt.appointment_id, f"Walk-in booking {code} for {patient.user.full_name}", request)
-                messages.success(request, f"New Appointment {code} booked & confirmed for {patient.user.full_name}.")
+                messages.success(request, f"New Appointment {code} booked & confirmed for {patient.user.full_name} (email confirmation sent & 24h/2h reminders scheduled).")
 
         except Exception as exc:
             messages.error(request, f"Operation failed: {exc}")

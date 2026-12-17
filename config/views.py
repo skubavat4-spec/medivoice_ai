@@ -15,6 +15,7 @@ from accounts.models import DoctorProfile, PatientProfile, ReceptionistProfile, 
 from appointments.models import Appointment
 from assistant.models import AssistantMessage, AssistantSession, IntentCategory
 from django.conf import settings
+from config.appointment_emails import process_due_appointment_reminders
 from config.lookups import ensure_core_lookups
 from config.otp_service import PURPOSE_LABELS, get_resend_cooldown_remaining, issue_otp, verify_otp
 from config.pdf_utils import generate_medical_pdf
@@ -312,9 +313,9 @@ def staff_register_view(request, token):
                 "password_hash": make_password(password),
                 "license_number": (request.POST.get("license_number") or "").strip(),
                 "qualification": (request.POST.get("qualification") or "MBBS, MD").strip(),
-                "specialization": (request.POST.get("specialization") or "Consultant").strip(),
-                "experience_years": int(request.POST.get("experience_years") or 1),
-                "consultation_fee": str(request.POST.get("consultation_fee") or "500"),
+                "specialization": (request.POST.get("specialization") or (invite_dept.department_name if invite_dept else "Consultant")).strip(),
+                "experience_years": max(0, int(request.POST.get("experience_years") or 1)),
+                "consultation_fee": str(max(Decimal("0"), Decimal(request.POST.get("consultation_fee") or "500"))),
                 "designation": (request.POST.get("designation") or "Front Desk Coordinator").strip(),
             }
             request.session["pending_staff_register_data"] = staff_payload
@@ -856,7 +857,7 @@ def patient_profile(request):
             req_date = request.POST.get("requested_date") or str(date.today())
             req_time = request.POST.get("requested_time") or "10:30"
             code = f"APT-{date.today().year}-{Appointment.objects.count() + 101}"
-            Appointment.objects.create(
+            appt = Appointment.objects.create(
                 appointment_code=code,
                 patient=patient_profile,
                 doctor=doc,
@@ -870,7 +871,18 @@ def patient_profile(request):
                 status="Pending",
                 reason_for_visit=(request.POST.get("reason_for_visit") or "").strip(),
             )
-            messages.success(request, f"Appointment request {code} submitted! Reception desk will confirm shortly.")
+            for rec_user in User.objects.filter(role__role_name="Receptionist", account_status="Active"):
+                Notification.objects.create(
+                    user=rec_user,
+                    appointment=appt,
+                    notification_type="New Appointment Request",
+                    title=f"New Appointment Request: {code}",
+                    message=f"{user.full_name} requested {doc.user.full_name} ({doc.department.department_name}) on {req_date} at {req_time}.",
+                    channel="InApp",
+                    delivery_status="Sent",
+                    sent_at=timezone.now(),
+                )
+            messages.success(request, f"Appointment request {code} submitted! Once Reception confirms, you and your doctor will receive a confirmation email & automatic 24h/2h reminders.")
             return redirect("patient_profile")
 
     appointments = Appointment.objects.select_related("doctor__user", "department").filter(patient=patient_profile).order_by("-appointment_date", "-appointment_time")
@@ -1221,3 +1233,9 @@ def assistant_api(request):
         confidence_score=Decimal("0.9800"),
     )
     return JsonResponse({"reply": reply})
+
+
+def cron_appointment_reminders_view(request):
+    """Idempotent endpoint to dispatch due 24-hour and 2-hour appointment reminders (Vercel + Local parity)."""
+    sent_count = process_due_appointment_reminders(limit=50)
+    return JsonResponse({"ok": True, "reminders_sent": sent_count, "timezone": str(timezone.get_current_timezone())})

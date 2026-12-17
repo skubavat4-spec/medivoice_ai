@@ -59,6 +59,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'config.appointment_emails.ReminderDispatchMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -86,16 +87,6 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
 import shutil
-
-# Load local .env / .env.local
-for _env_name in ('.env', '.env.local'):
-    _env_path = BASE_DIR / _env_name
-    if _env_path.exists():
-        for _line in _env_path.read_text(encoding='utf-8').splitlines():
-            _line = _line.strip()
-            if _line and not _line.startswith('#') and '=' in _line:
-                _k, _v = _line.split('=', 1)
-                os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
 if 'VERCEL' in os.environ:
     db_source = BASE_DIR / 'db.sqlite3'
@@ -144,7 +135,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Asia/Kolkata'
 
 USE_I18N = True
 

@@ -22,7 +22,21 @@ from config.lookups import ensure_core_lookups
 from hospital.models import DoctorAvailability, DoctorLeave
 from notifications.models import Notification
 from patientcare.models import FollowUp, HealthReport, HealthReportType, PatientVisit
-from security.models import AuditLog
+from security.models import AuditLog, UserSession
+
+
+def _split_license_and_bio(raw_bio):
+    text = (raw_bio or "").strip()
+    if not text:
+        return "", ""
+    lines = text.splitlines()
+    first = lines[0].strip()
+    prefix = "Medical License / Reg No:"
+    if first.startswith(prefix):
+        lic = first[len(prefix):].strip()
+        rest = "\n".join(lines[1:]).strip()
+        return lic, rest
+    return "", text
 
 
 def _get_reports_dir():
@@ -519,10 +533,20 @@ def doctor_dashboard(request):
                     doc_user.save()
                     request.session["app_user_name"] = doc_user.full_name
                     doctor_profile.qualification = (request.POST.get("qualification") or doctor_profile.qualification).strip()
-                    doctor_profile.specialization = (request.POST.get("specialization") or doctor_profile.specialization).strip()
-                    doctor_profile.experience_years = int(request.POST.get("experience_years") or doctor_profile.experience_years)
-                    doctor_profile.consultation_fee = Decimal(request.POST.get("consultation_fee") or doctor_profile.consultation_fee or 500)
-                    doctor_profile.bio = (request.POST.get("bio") or "").strip()
+                    doctor_profile.specialization = (
+                        request.POST.get("specialization")
+                        or doctor_profile.department.department_name
+                    ).strip()
+                    doctor_profile.experience_years = max(0, int(request.POST.get("experience_years") or doctor_profile.experience_years))
+                    doctor_profile.consultation_fee = max(Decimal("0"), Decimal(request.POST.get("consultation_fee") or doctor_profile.consultation_fee or 500))
+                    lic_val = (request.POST.get("license_number") or "").strip()
+                    bio_val = (request.POST.get("bio") or "").strip()
+                    if lic_val and bio_val:
+                        doctor_profile.bio = f"Medical License / Reg No: {lic_val}\n{bio_val}"
+                    elif lic_val:
+                        doctor_profile.bio = f"Medical License / Reg No: {lic_val}"
+                    else:
+                        doctor_profile.bio = bio_val
                     doctor_profile.save()
                     messages.success(request, "Doctor profile & settings updated.")
 
@@ -687,10 +711,15 @@ def doctor_dashboard(request):
     }
 
     all_active_patients = PatientProfile.objects.select_related("user").filter(user__account_status="Active").order_by("user__full_name")
+    license_number, clinical_bio = _split_license_and_bio(doctor_profile.bio)
+    doc_sessions = UserSession.objects.filter(user=doc_user).order_by("-login_at")[:5]
 
     context = {
         "doc_user": doc_user,
         "doctor_profile": doctor_profile,
+        "license_number": license_number,
+        "clinical_bio": clinical_bio,
+        "doc_sessions": doc_sessions,
         "active_tab": active_tab,
         "all_active_patients": all_active_patients,
         "today_date": today,

@@ -5,33 +5,51 @@
 {% block content %}
 <div class="container py-4">
     <div class="row justify-content-center">
-        <div class="col-lg-8 col-xl-7">
+        <div class="col-lg-9 col-xl-8">
             <div class="card border-0 shadow-lg rounded-4 overflow-hidden bg-white">
-                <div class="p-4 text-white" style="background: linear-gradient(135deg, #0b3a4a, #087f8c);">
-                    <div class="d-flex justify-content-between align-items-center">
+                <!-- Executive Header -->
+                <div class="p-4 p-md-5 text-white" style="background: linear-gradient(135deg, #0b2239 0%, #087f8c 100%);">
+                    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
                         <div>
-                            <span class="badge bg-white bg-opacity-25 rounded-pill mb-2">
+                            <span class="badge bg-white bg-opacity-25 rounded-pill px-3 py-1 mb-2">
                                 <i class="bi bi-patch-check-fill text-info me-1"></i> ADMIN-VERIFIED INVITE
                             </span>
-                            <h3 class="fw-bold mb-0">Complete {{ invite_role }} Registration</h3>
-                            <small class="text-white text-opacity-75">Role and email are verified and locked by Hospital Admin</small>
+                            <h2 class="fw-bold mb-1">Complete {{ invite_role }} Registration</h2>
+                            <p class="small text-white text-opacity-75 mb-0">Your role, email, and clinical assignment are pre-verified by the Hospital Admin.</p>
                         </div>
-                        <i class="bi {% if invite_role == 'Doctor' %}bi-heart-pulse-fill{% else %}bi-headset{% endif %} fs-1 opacity-75"></i>
+                        <div class="rounded-4 d-flex align-items-center justify-content-center bg-white bg-opacity-10 border border-white border-opacity-25" style="width:58px;height:58px;">
+                            <i class="bi {% if invite_role == 'Doctor' %}bi-heart-pulse-fill{% else %}bi-headset{% endif %} fs-2 text-info"></i>
+                        </div>
                     </div>
+
+                    {% if not invalid_reason %}
+                    <div class="d-flex flex-wrap gap-2 mt-4 pt-3 border-top border-white border-opacity-25 small">
+                        <span class="badge bg-white text-dark rounded-pill px-3 py-2 fw-semibold">
+                            <i class="bi bi-1-circle-fill text-primary me-1"></i> Profile &amp; Credentials
+                        </span>
+                        <span class="badge bg-white bg-opacity-25 text-white rounded-pill px-3 py-2 fw-semibold">
+                            <i class="bi bi-2-circle me-1"></i> Email OTP Verification
+                        </span>
+                        <span class="badge bg-white bg-opacity-25 text-white rounded-pill px-3 py-2 fw-semibold">
+                            <i class="bi bi-3-circle me-1"></i> Portal Access
+                        </span>
+                    </div>
+                    {% endif %}
                 </div>
 
                 <div class="p-4 p-md-5">
                     {% if invalid_reason %}
-                        <div class="alert alert-danger rounded-3 p-4 text-center">
-                            <i class="bi bi-shield-exclamation fs-2 d-block mb-2"></i>
-                            <h5 class="fw-bold">{{ invalid_reason }}</h5>
+                        <div class="alert alert-danger rounded-4 p-4 text-center border-0 bg-danger bg-opacity-10">
+                            <i class="bi bi-shield-exclamation fs-1 text-danger d-block mb-2"></i>
+                            <h5 class="fw-bold text-dark">{{ invalid_reason }}</h5>
                             <p class="small text-muted mb-3">Staff onboarding links are single-use and issued exclusively by the Hospital Admin.</p>
                             <a href="{% url 'login' %}" class="btn btn-dark rounded-3 px-4">Go to Login</a>
                         </div>
                     {% else %}
                         {% if error %}
-                        <div class="alert alert-danger rounded-3 p-3 mb-3 small fw-semibold">
-                            <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ error }}
+                        <div class="alert alert-danger rounded-3 p-3 mb-4 small fw-semibold d-flex align-items-center">
+                            <i class="bi bi-exclamation-triangle-fill fs-5 me-2"></i>
+                            <span>{{ error }}</span>
                         </div>
                         {% endif %}
 
@@ -39,77 +57,129 @@
 
                         <form method="POST" onsubmit="return validateStaffForm()">
                             {% csrf_token %}
-                            <div class="row g-3 mb-3">
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Verified Role (Locked)</label>
-                                    <input type="text" class="form-control bg-light fw-bold text-primary" value="{{ invite_role }}" readonly>
+
+                            <!-- Locked Verified Assignment Summary -->
+                            <div class="p-3 rounded-4 border mb-4" style="background:#f8fbfc;">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="small fw-bold text-uppercase text-muted" style="letter-spacing:0.05em;">
+                                        <i class="bi bi-lock-fill text-success me-1"></i> Verified Invitation Details
+                                    </span>
+                                    <span class="badge bg-success-subtle text-success rounded-pill px-3">Pre-Approved</span>
                                 </div>
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Verified Email (Locked)</label>
-                                    <input type="email" class="form-control bg-light fw-bold" value="{{ invite_email }}" readonly>
+                                <div class="row g-2">
+                                    <div class="col-md-{% if invite_role == 'Doctor' %}4{% else %}6{% endif %}">
+                                        <div class="p-2 px-3 bg-white rounded-3 border">
+                                            <small class="text-muted d-block" style="font-size:0.72rem;">Role</small>
+                                            <span class="fw-bold text-primary">{{ invite_role }}</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-{% if invite_role == 'Doctor' %}4{% else %}6{% endif %}">
+                                        <div class="p-2 px-3 bg-white rounded-3 border text-truncate">
+                                            <small class="text-muted d-block" style="font-size:0.72rem;">Verified Email</small>
+                                            <span class="fw-bold text-dark">{{ invite_email }}</span>
+                                        </div>
+                                    </div>
+                                    {% if invite_role == 'Doctor' %}
+                                    <div class="col-md-4">
+                                        <div class="p-2 px-3 bg-white rounded-3 border">
+                                            <small class="text-muted d-block" style="font-size:0.72rem;">Assigned Department</small>
+                                            <span class="fw-bold" style="color:#087f8c;">{{ invite_dept.department_name }}</span>
+                                        </div>
+                                    </div>
+                                    {% endif %}
                                 </div>
                             </div>
 
-                            <div class="row g-3 mb-3">
+                            <!-- Personal Details -->
+                            <h6 class="fw-bold text-dark mb-3"><i class="bi bi-person-vcard text-primary me-2"></i>Personal &amp; Contact Information</h6>
+                            <div class="row g-3 mb-4">
                                 <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Full Name</label>
-                                    <input type="text" name="full_name" value="{{ form_data.full_name|default:'' }}" class="form-control" placeholder="{% if invite_role == 'Doctor' %}Dr. Full Name{% else %}Full Name{% endif %}" required>
+                                    <label class="form-label small fw-bold">Full Name *</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
+                                        <input type="text" name="full_name" value="{{ form_data.full_name|default:'' }}" class="form-control" placeholder="{% if invite_role == 'Doctor' %}Dr. Full Name{% else %}Full Name{% endif %}" required>
+                                    </div>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Phone Number (10 Digits Only)</label>
-                                    <input type="text" name="phone" id="staffPhone" value="{{ form_data.phone|default:'' }}"
-                                        class="form-control" inputmode="numeric" maxlength="10" minlength="10" pattern="[0-9]{10}"
-                                        placeholder="9876543210" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required>
+                                    <label class="form-label small fw-bold">Phone Number (10 Digits Only) *</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="bi bi-telephone"></i></span>
+                                        <input type="text" name="phone" id="staffPhone" value="{{ form_data.phone|default:'' }}"
+                                            class="form-control" inputmode="numeric" maxlength="10" minlength="10" pattern="[0-9]{10}"
+                                            placeholder="9876543210" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required>
+                                    </div>
                                 </div>
                             </div>
 
                             {% if invite_role == 'Doctor' %}
-                            <div class="row g-3 mb-3">
+                            <!-- Doctor Clinical Credentials (Department already defines specialization) -->
+                            <h6 class="fw-bold text-dark mb-3"><i class="bi bi-hospital text-info me-2"></i>Clinical Credentials ({{ invite_dept.department_name }})</h6>
+                            <div class="row g-3 mb-4">
                                 <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Assigned Department</label>
-                                    <input type="text" class="form-control bg-light" value="{{ invite_dept.department_name }}" readonly>
+                                    <label class="form-label small fw-bold">Medical License / Reg. No. *</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="bi bi-patch-check"></i></span>
+                                        <input type="text" name="license_number" class="form-control" placeholder="e.g. MCI-45892" required>
+                                    </div>
+                                    <small class="text-muted">Official Medical Council registration number.</small>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Medical License / Reg. No.</label>
-                                    <input type="text" name="license_number" class="form-control" placeholder="e.g. MCI-45892" required>
+                                    <label class="form-label small fw-bold">Qualification *</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="bi bi-mortarboard"></i></span>
+                                        <input type="text" name="qualification" class="form-control" placeholder="e.g. MBBS, MD" required>
+                                    </div>
+                                    <small class="text-muted">Highest medical degree &amp; fellowships.</small>
                                 </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold">Qualification</label>
-                                    <input type="text" name="qualification" class="form-control" placeholder="MBBS, MD" required>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Experience (Years) *</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="bi bi-briefcase"></i></span>
+                                        <input type="number" name="experience_years" min="0" max="70" value="3" class="form-control" required>
+                                    </div>
                                 </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold">Specialization</label>
-                                    <input type="text" name="specialization" class="form-control" placeholder="Cardiologist" required>
-                                </div>
-                                <div class="col-md-2">
-                                    <label class="form-label small fw-bold">Exp (Yrs)</label>
-                                    <input type="number" name="experience_years" min="0" value="3" class="form-control" required>
-                                </div>
-                                <div class="col-md-2">
-                                    <label class="form-label small fw-bold">Fee (₹)</label>
-                                    <input type="number" name="consultation_fee" min="0" value="500" class="form-control" required>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Consultation Fee (₹) *</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light">₹</span>
+                                        <input type="number" name="consultation_fee" min="0" step="50" value="500" class="form-control" required>
+                                    </div>
                                 </div>
                             </div>
                             {% else %}
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold">Designation</label>
-                                <input type="text" name="designation" class="form-control" value="Front Desk Coordinator" required>
+                            <h6 class="fw-bold text-dark mb-3"><i class="bi bi-headset text-info me-2"></i>Front Desk Role Details</h6>
+                            <div class="mb-4">
+                                <label class="form-label small fw-bold">Designation *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-person-badge"></i></span>
+                                    <input type="text" name="designation" class="form-control" value="Front Desk Coordinator" required>
+                                </div>
                             </div>
                             {% endif %}
 
+                            <!-- Account Password -->
+                            <h6 class="fw-bold text-dark mb-3"><i class="bi bi-shield-lock text-success me-2"></i>Set Account Password</h6>
                             <div class="row g-3 mb-4">
                                 <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Create Password</label>
-                                    <input type="password" name="password" id="staffPwd" minlength="8" class="form-control" placeholder="Min. 8 chars" required>
+                                    <label class="form-label small fw-bold">Create Password *</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="bi bi-lock"></i></span>
+                                        <input type="password" name="password" id="staffPwd" minlength="8" class="form-control" placeholder="Min. 8 characters" required>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="toggleStaffPwd('staffPwd', this)"><i class="bi bi-eye"></i></button>
+                                    </div>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Confirm Password</label>
-                                    <input type="password" name="confirm_password" id="staffConfPwd" minlength="8" class="form-control" placeholder="Repeat password" required>
+                                    <label class="form-label small fw-bold">Confirm Password *</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><i class="bi bi-shield-check"></i></span>
+                                        <input type="password" name="confirm_password" id="staffConfPwd" minlength="8" class="form-control" placeholder="Repeat password" required>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="toggleStaffPwd('staffConfPwd', this)"><i class="bi bi-eye"></i></button>
+                                    </div>
                                 </div>
                             </div>
 
-                            <button type="submit" class="btn w-100 py-2 rounded-3 fw-bold text-white" style="background:#087f8c;">
-                                Complete {{ invite_role }} Registration &rarr;
+                            <button type="submit" class="btn w-100 py-3 rounded-3 fw-bold text-white shadow-sm" style="background: linear-gradient(135deg, #0b3a4a, #087f8c);">
+                                Send Verification OTP &amp; Complete {{ invite_role }} Registration &rarr;
                             </button>
                         </form>
                     {% endif %}
@@ -120,6 +190,18 @@
 </div>
 
 <script>
+function toggleStaffPwd(id, btn) {
+    const el = document.getElementById(id);
+    const icon = btn.querySelector('i');
+    if (el.type === 'password') {
+        el.type = 'text';
+        icon.classList.replace('bi-eye', 'bi-eye-slash');
+    } else {
+        el.type = 'password';
+        icon.classList.replace('bi-eye-slash', 'bi-eye');
+    }
+}
+
 function validateStaffForm() {
     const err = document.getElementById('staffClientErr');
     const ph = document.getElementById('staffPhone').value.trim();

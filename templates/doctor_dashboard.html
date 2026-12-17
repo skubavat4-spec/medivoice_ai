@@ -194,18 +194,31 @@
                 {% endif %}
             </button>
 
-            <div class="d-flex align-items-center gap-2 ps-2 border-start" style="cursor:pointer;" onclick="switchSection('settings')">
-                {% if doc_user.profile_image %}
-                <img src="{{ doc_user.profile_image }}" alt="Doctor" class="doc-avatar-img">
-                {% else %}
-                <div class="rounded-circle text-white fw-bold d-flex align-items-center justify-content-center" style="width:38px;height:38px;background:#087f8c;">
-                    {{ doc_user.full_name|slice:":1"|upper }}
-                </div>
-                {% endif %}
-                <div class="d-none d-xl-block lh-sm">
-                    <div class="fw-bold small">{{ doc_user.full_name }}</div>
-                    <small class="text-muted" style="font-size:0.72rem;">{{ doctor_profile.doctor_code }}</small>
-                </div>
+            <div class="dropdown ps-2 border-start">
+                <button class="btn btn-light bg-white border-0 d-flex align-items-center gap-2 p-1 rounded-pill dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    {% if doc_user.profile_image %}
+                    <img src="{{ doc_user.profile_image }}" alt="Doctor" class="doc-avatar-img">
+                    {% else %}
+                    <div class="rounded-circle text-white fw-bold d-flex align-items-center justify-content-center" style="width:38px;height:38px;background:linear-gradient(135deg,#087f8c,#0f2942);">
+                        {{ doc_user.full_name|slice:":1"|upper }}
+                    </div>
+                    {% endif %}
+                    <div class="d-none d-xl-block lh-sm text-start">
+                        <div class="fw-bold small text-dark">{{ doc_user.full_name }}</div>
+                        <small class="text-muted" style="font-size:0.72rem;">{{ doctor_profile.doctor_code }} • {{ doctor_profile.department.department_name }}</small>
+                    </div>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 p-2 mt-2" style="min-width:225px;">
+                    <li class="px-3 py-2 border-bottom mb-1">
+                        <div class="fw-bold small text-dark">{{ doc_user.full_name }}</div>
+                        <small class="text-muted">{{ doc_user.email }}</small>
+                    </li>
+                    <li><button type="button" class="dropdown-item rounded-3 py-2 small fw-semibold" onclick="switchSection('settings')"><i class="bi bi-person-badge me-2 text-primary"></i>My Executive Profile</button></li>
+                    <li><button type="button" class="dropdown-item rounded-3 py-2 small fw-semibold" onclick="switchSection('schedule')"><i class="bi bi-clock-history me-2 text-info"></i>My OPD Schedule</button></li>
+                    <li><button type="button" class="dropdown-item rounded-3 py-2 small fw-semibold" onclick="switchSection('notifications')"><i class="bi bi-bell me-2 text-warning"></i>Notifications {% if kpis.unread_notifications > 0 %}<span class="badge bg-danger ms-1">{{ kpis.unread_notifications }}</span>{% endif %}</button></li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li><a class="dropdown-item rounded-3 py-2 small fw-bold text-danger" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right me-2"></i>Sign Out Safely</a></li>
+                </ul>
             </div>
         </div>
     </header>
@@ -676,54 +689,232 @@
             </div>
         </section>
 
-        <!-- 12. PROFILE & SETTINGS -->
+        <!-- 12. DOCTOR EXECUTIVE PROFILE & SETTINGS -->
         <section id="section-settings" class="section-pane">
             <div class="row g-4">
-                <div class="col-lg-7">
+                <!-- Left Column: Executive Doctor Identity Card -->
+                <div class="col-lg-4">
+                    <div class="doc-card overflow-hidden mb-4">
+                        <div class="p-4 text-white text-center position-relative" style="background: linear-gradient(135deg, #0b1f33 0%, #087f8c 100%);">
+                            <div class="position-relative d-inline-block mb-3">
+                                {% if doc_user.profile_image %}
+                                <img src="{{ doc_user.profile_image }}" id="docProfileHeroImg" alt="Doctor Photo" class="rounded-circle shadow" style="width:94px;height:94px;object-fit:cover;border:4px solid rgba(255,255,255,0.35);">
+                                {% else %}
+                                <div id="docProfileHeroInitial" class="rounded-circle bg-white text-dark fw-extrabold d-inline-flex align-items-center justify-content-center shadow" style="width:94px;height:94px;font-size:2.2rem;border:4px solid rgba(255,255,255,0.35);">
+                                    {{ doc_user.full_name|slice:":1"|upper|default:"D" }}
+                                </div>
+                                <img src="" id="docProfileHeroImg" alt="Doctor Photo" class="rounded-circle shadow d-none" style="width:94px;height:94px;object-fit:cover;border:4px solid rgba(255,255,255,0.35);">
+                                {% endif %}
+                                <label for="docAvatarInput" class="position-absolute bottom-0 end-0 rounded-circle bg-white text-dark shadow-sm d-flex align-items-center justify-content-center" style="width:30px;height:30px;cursor:pointer;" title="Change Profile Photo">
+                                    <i class="bi bi-camera-fill small text-primary"></i>
+                                </label>
+                            </div>
+                            <h5 class="fw-bold mb-1">{{ doc_user.full_name }}</h5>
+                            <div class="small text-white text-opacity-75 mb-3">{{ doc_user.email }}</div>
+                            <div class="d-flex justify-content-center flex-wrap gap-2">
+                                <span class="badge bg-white bg-opacity-25 rounded-pill px-3 py-1">{{ doctor_profile.doctor_code }}</span>
+                                <span class="badge bg-info text-dark rounded-pill px-3 py-1">{{ doctor_profile.department.department_name }}</span>
+                                {% if doc_user.email_verified %}
+                                <span class="badge bg-success rounded-pill px-3 py-1"><i class="bi bi-patch-check-fill me-1"></i>Verified</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="p-4">
+                            <div class="row g-2 mb-3 text-center">
+                                <div class="col-6">
+                                    <div class="p-2 bg-light rounded-3 border">
+                                        <div class="fw-extrabold fs-5 text-dark">{{ kpis.assigned_patients }}</div>
+                                        <small class="text-muted" style="font-size:0.72rem;">Patients</small>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="p-2 bg-light rounded-3 border">
+                                        <div class="fw-extrabold fs-5 text-success">{{ kpis.completed_consultations }}</div>
+                                        <small class="text-muted" style="font-size:0.72rem;">Consultations</small>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="p-2 bg-light rounded-3 border">
+                                        <div class="fw-extrabold fs-5 text-primary">{{ kpis.total_prescriptions }}</div>
+                                        <small class="text-muted" style="font-size:0.72rem;">Prescriptions</small>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="p-2 bg-light rounded-3 border">
+                                        <div class="fw-extrabold fs-5 text-warning">{{ kpis.pending_followups }}</div>
+                                        <small class="text-muted" style="font-size:0.72rem;">Follow-ups</small>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-between py-2 border-bottom small">
+                                <span class="text-muted"><i class="bi bi-patch-check me-1"></i>Medical License</span>
+                                <span class="fw-bold text-end">{{ license_number|default:"Not Listed" }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-2 border-bottom small">
+                                <span class="text-muted"><i class="bi bi-mortarboard me-1"></i>Qualification</span>
+                                <span class="fw-bold text-end">{{ doctor_profile.qualification|default:"MBBS, MD" }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-2 border-bottom small">
+                                <span class="text-muted"><i class="bi bi-briefcase me-1"></i>Experience</span>
+                                <span class="fw-bold">{{ doctor_profile.experience_years }} Year(s)</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-2 border-bottom small">
+                                <span class="text-muted"><i class="bi bi-currency-rupee me-1"></i>Consultation Fee</span>
+                                <span class="fw-bold text-success">₹{{ doctor_profile.consultation_fee|default:"500" }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-2 small">
+                                <span class="text-muted"><i class="bi bi-telephone me-1"></i>Phone</span>
+                                <span class="fw-bold">{{ doc_user.phone|default:"-" }}</span>
+                            </div>
+
+                            <div class="mt-3 pt-3 border-top d-grid gap-2">
+                                <button type="button" class="btn btn-outline-primary btn-sm rounded-3 fw-semibold" onclick="switchSection('schedule')">
+                                    <i class="bi bi-clock-history me-1"></i> Manage My OPD Schedule
+                                </button>
+                                <a href="{% url 'logout' %}" class="btn btn-outline-danger btn-sm rounded-3 fw-semibold">
+                                    <i class="bi bi-box-arrow-right me-1"></i> Sign Out Safely
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="doc-card p-4">
-                        <h5 class="fw-bold mb-3">Update Doctor Profile &amp; Image</h5>
+                        <h6 class="fw-bold mb-2"><i class="bi bi-calendar-week text-info me-2"></i>Active OPD Timings</h6>
+                        {% for av in availabilities %}
+                        <div class="d-flex justify-content-between align-items-center py-2 border-bottom small">
+                            <span class="fw-semibold">{{ av.day_of_week }}</span>
+                            <span class="text-muted">{{ av.start_time|time:"h:i A" }} – {{ av.end_time|time:"h:i A" }}</span>
+                        </div>
+                        {% empty %}
+                        <p class="small text-muted mb-0">Standard OPD schedule (9:30 AM – 5:30 PM).</p>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Right Column: Edit Profile, Verified Email, Password & Sessions -->
+                <div class="col-lg-8">
+                    <div class="doc-card p-4 mb-4">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                            <div>
+                                <h5 class="fw-bold mb-0"><i class="bi bi-person-lines-fill text-primary me-2"></i>Clinical &amp; Personal Profile</h5>
+                                <small class="text-muted">Update your consultation details, credentials, and profile photo</small>
+                            </div>
+                            <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">{{ doctor_profile.department.department_name }} Wing</span>
+                        </div>
+
                         <form method="POST" enctype="multipart/form-data">
-                            {% csrf_token %}<input type="hidden" name="action" value="update_doctor_profile"><input type="hidden" name="redirect_tab" value="settings">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="update_doctor_profile">
+                            <input type="hidden" name="redirect_tab" value="settings">
                             <div class="row g-3">
-                                <div class="col-md-6"><label class="form-label small fw-bold">Full Name</label><input type="text" name="full_name" class="form-control" value="{{ doc_user.full_name }}" required></div>
-                                <div class="col-md-6"><label class="form-label small fw-bold">Phone (10 Digits Only)</label><input type="text" name="phone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}" value="{{ doc_user.phone }}" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required></div>
-                                <div class="col-md-6"><label class="form-label small fw-bold">Qualification</label><input type="text" name="qualification" class="form-control" value="{{ doctor_profile.qualification }}" required></div>
-                                <div class="col-md-6"><label class="form-label small fw-bold">Specialization</label><input type="text" name="specialization" class="form-control" value="{{ doctor_profile.specialization }}" required></div>
-                                <div class="col-md-6"><label class="form-label small fw-bold">Experience (Years)</label><input type="number" name="experience_years" class="form-control" value="{{ doctor_profile.experience_years }}" required></div>
-                                <div class="col-md-6"><label class="form-label small fw-bold">Consultation Fee (₹)</label><input type="number" name="consultation_fee" class="form-control" value="{{ doctor_profile.consultation_fee|default:500 }}" required></div>
-                                <div class="col-md-6"><label class="form-label small fw-bold">Upload Profile Image</label><input type="file" name="profile_image_file" accept="image/*" class="form-control"></div>
-                                <div class="col-md-6"><label class="form-label small fw-bold">Or Profile Image URL</label><input type="text" name="profile_image_url" class="form-control" value="{{ doc_user.profile_image|default:'' }}" placeholder="https://..."></div>
-                                <div class="col-12"><label class="form-label small fw-bold">Bio</label><textarea name="bio" rows="2" class="form-control">{{ doctor_profile.bio|default:'' }}</textarea></div>
-                                <div class="col-12 text-end"><button class="btn btn-teal rounded-3 px-4">Save Profile</button></div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Full Name *</label>
+                                    <input type="text" name="full_name" class="form-control" value="{{ doc_user.full_name }}" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Phone (10 Digits Only) *</label>
+                                    <input type="text" name="phone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}" value="{{ doc_user.phone }}" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Department (Admin Assigned)</label>
+                                    <input type="text" class="form-control bg-light fw-semibold" value="{{ doctor_profile.department.department_name }}" readonly>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Medical License / Reg. No.</label>
+                                    <input type="text" name="license_number" class="form-control" value="{{ license_number }}" placeholder="e.g. MCI-45892">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Qualification *</label>
+                                    <input type="text" name="qualification" class="form-control" value="{{ doctor_profile.qualification }}" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Clinical Focus / Sub-Specialty <span class="text-muted fw-normal">(Optional)</span></label>
+                                    <input type="text" name="specialization" class="form-control" value="{{ doctor_profile.specialization }}" placeholder="e.g. Preventive Care">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Experience (Years) *</label>
+                                    <input type="number" name="experience_years" min="0" class="form-control" value="{{ doctor_profile.experience_years }}" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Consultation Fee (₹) *</label>
+                                    <input type="number" name="consultation_fee" min="0" step="50" class="form-control" value="{{ doctor_profile.consultation_fee|default:500 }}" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Upload Profile Photo</label>
+                                    <input type="file" name="profile_image_file" id="docAvatarInput" accept="image/*" class="form-control" onchange="previewDoctorAvatar(this)">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold">Or Profile Photo URL</label>
+                                    <input type="text" name="profile_image_url" class="form-control" value="{{ doc_user.profile_image|default:'' }}" placeholder="https://...">
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-bold">About / Clinical Bio</label>
+                                    <textarea name="bio" rows="2" class="form-control" placeholder="Short clinical background visible to patients...">{{ clinical_bio }}</textarea>
+                                </div>
+                                <div class="col-12 text-end">
+                                    <button type="submit" class="btn btn-teal rounded-3 px-4 py-2"><i class="bi bi-check2-circle me-1"></i> Save Profile Changes</button>
+                                </div>
                             </div>
                         </form>
                     </div>
-                </div>
-                <div class="col-lg-5">
-                    <div class="doc-card p-4 mb-4">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h5 class="fw-bold mb-0">Change Verified Email</h5>
-                            <span class="badge bg-success-subtle text-success rounded-pill px-3">Verified</span>
+
+                    <div class="row g-4 mb-4">
+                        <div class="col-md-6">
+                            <div class="doc-card p-4 h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold mb-0"><i class="bi bi-envelope-check-fill text-success me-2"></i>Verified Email</h6>
+                                    <span class="badge bg-success-subtle text-success rounded-pill px-2">OTP Protected</span>
+                                </div>
+                                <small class="text-muted d-block mb-3">Current: <strong>{{ doc_user.email }}</strong></small>
+                                <form method="POST" action="{% url 'request_change_email' %}">
+                                    {% csrf_token %}
+                                    <label class="form-label small fw-bold">New Email Address</label>
+                                    <input type="email" name="new_email" class="form-control mb-3" placeholder="doctor.new@medivoice.ai" required>
+                                    <button type="submit" class="btn btn-outline-success w-100 rounded-3 fw-semibold"><i class="bi bi-send-check me-1"></i> Send OTP to New Email</button>
+                                </form>
+                            </div>
                         </div>
-                        <small class="text-muted d-block mb-3">Current: <strong>{{ doc_user.email }}</strong></small>
-                        <form method="POST" action="{% url 'request_change_email' %}">
-                            {% csrf_token %}
-                            <div class="mb-3"><label class="form-label small fw-bold">New Email Address</label><input type="email" name="new_email" class="form-control" placeholder="doctor.new@medivoice.ai" required></div>
-                            <button class="btn btn-outline-teal w-100 rounded-3 fw-semibold" style="border-color:#087f8c;color:#087f8c;">Send OTP to New Email</button>
-                        </form>
+
+                        <div class="col-md-6">
+                            <div class="doc-card p-4 h-100">
+                                <h6 class="fw-bold mb-3"><i class="bi bi-shield-lock-fill text-primary me-2"></i>Change Password</h6>
+                                <form method="POST">
+                                    {% csrf_token %}<input type="hidden" name="action" value="change_password"><input type="hidden" name="redirect_tab" value="settings">
+                                    <div class="mb-2">
+                                        <input type="password" name="current_password" class="form-control form-control-sm" placeholder="Current password" required>
+                                    </div>
+                                    <div class="mb-2">
+                                        <input type="password" name="new_password" minlength="8" class="form-control form-control-sm" placeholder="New password (min 8 chars)" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <input type="password" name="confirm_password" minlength="8" class="form-control form-control-sm" placeholder="Confirm new password" required>
+                                    </div>
+                                    <button type="submit" class="btn btn-outline-primary w-100 rounded-3 fw-semibold">Update Password</button>
+                                </form>
+                            </div>
+                        </div>
                     </div>
-                    <div class="doc-card p-4 mb-4">
-                        <h5 class="fw-bold mb-3">Change Password</h5>
-                        <form method="POST">
-                            {% csrf_token %}<input type="hidden" name="action" value="change_password"><input type="hidden" name="redirect_tab" value="settings">
-                            <div class="mb-3"><label class="form-label small fw-bold">Current Password</label><input type="password" name="current_password" class="form-control" required></div>
-                            <div class="mb-3"><label class="form-label small fw-bold">New Password (Min 8 chars)</label><input type="password" name="new_password" minlength="8" class="form-control" required></div>
-                            <div class="mb-3"><label class="form-label small fw-bold">Confirm New Password</label><input type="password" name="confirm_password" minlength="8" class="form-control" required></div>
-                            <button class="btn btn-outline-primary w-100 rounded-3 fw-semibold">Update Password</button>
-                        </form>
-                    </div>
-                    <div class="doc-card p-4 text-center">
-                        <a href="{% url 'logout' %}" class="btn btn-danger w-100 rounded-3 fw-bold"><i class="bi bi-box-arrow-right me-1"></i> Log Out of Doctor Portal</a>
+
+                    <div class="doc-card p-4">
+                        <h6 class="fw-bold mb-3"><i class="bi bi-clock-history text-info me-2"></i>Recent Portal Login Activity</h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0 align-middle">
+                                <thead class="table-light"><tr><th>Login Time</th><th>IP Address</th><th>Status</th></tr></thead>
+                                <tbody>
+                                    {% for sess in doc_sessions %}
+                                    <tr>
+                                        <td class="small">{{ sess.login_at|date:"d M Y, h:i A" }}</td>
+                                        <td class="small text-muted">{{ sess.ip_address|default:"-" }}</td>
+                                        <td><span class="badge {% if sess.session_status == 'Active' %}bg-success{% else %}bg-secondary{% endif %}">{{ sess.session_status }}</span></td>
+                                    </tr>
+                                    {% empty %}
+                                    <tr><td colspan="3" class="text-center text-muted small py-3">No recent sessions recorded yet.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -841,6 +1032,21 @@ function openPatientModal(patId) {
         <h6 class="fw-bold mt-3">Medical Reports</h6>${repsHtml}
     `;
     new bootstrap.Modal(document.getElementById("patientModal")).show();
+}
+
+function previewDoctorAvatar(input) {
+    if (!input.files || !input.files[0]) return;
+    const reader = new FileReader();
+    reader.onload = function (e) {
+        const img = document.getElementById("docProfileHeroImg");
+        const init = document.getElementById("docProfileHeroInitial");
+        if (img) {
+            img.src = e.target.result;
+            img.classList.remove("d-none");
+        }
+        if (init) init.classList.add("d-none");
+    };
+    reader.readAsDataURL(input.files[0]);
 }
 
 function openRemarksModal(id, title) {
