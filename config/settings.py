@@ -172,7 +172,7 @@ for _env_name in ('.env', '.env.local'):
                 _k, _v = _line.split('=', 1)
                 _k = _k.strip()
                 _v = _v.strip().strip('"').strip("'")
-                if _v and not os.environ.get(_k):
+                if _v and ('VERCEL' not in os.environ or not os.environ.get(_k)):
                     os.environ[_k] = _v
 
 # Email (Gmail SMTP via port 465 SSL — avoids port 587 drops on Windows ISPs/AV; console fallback when no password)
