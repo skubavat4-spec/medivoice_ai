@@ -52,11 +52,11 @@ def issue_otp(user, purpose, recipient_email=None, recipient_name=None, enforce_
         if wait_sec > 0:
             return False, wait_sec, f"Please wait {wait_sec} seconds before requesting another OTP."
 
-    if not settings.EMAIL_HOST_PASSWORD and settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
+    if not settings.EMAIL_HOST_PASSWORD:
         return (
             False,
             0,
-            "Email OTP service needs Gmail App Password (EMAIL_HOST_PASSWORD) configured on the server to send real emails.",
+            "Local EMAIL_HOST_PASSWORD is missing. Add your Gmail App Password in the local .env file to send real OTP emails from runserver.",
         )
 
     now = timezone.now()

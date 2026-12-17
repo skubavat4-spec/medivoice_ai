@@ -89,8 +89,8 @@ def _send_and_record_staff_invite(request, admin_user, inv_role, inv_email, inv_
     )
 
     try:
-        if not settings.EMAIL_HOST_PASSWORD and settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
-            email_err = "EMAIL_HOST_PASSWORD is not set in local/server environment."
+        if not settings.EMAIL_HOST_PASSWORD:
+            email_err = "Local EMAIL_HOST_PASSWORD is missing. Add your Gmail App Password in the local .env file."
         else:
             msg_obj = EmailMultiAlternatives(
                 subject=f"MediVoice AI - Official {inv_role} Registration Invitation ({invite_code})",

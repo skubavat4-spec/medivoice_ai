@@ -170,14 +170,21 @@ for _env_name in ('.env', '.env.local'):
             _line = _line.strip()
             if _line and not _line.startswith('#') and '=' in _line:
                 _k, _v = _line.split('=', 1)
-                os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+                _k = _k.strip()
+                _v = _v.strip().strip('"').strip("'")
+                if _v and not os.environ.get(_k):
+                    os.environ[_k] = _v
 
-# Email (Gmail SMTP)
+# Email (Gmail SMTP when EMAIL_HOST_PASSWORD is configured; console fallback to avoid empty-auth SMTP crashes locally)
 EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 'yes')
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', 'pythonproject620@gmail.com').strip()
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '').replace(' ', '').strip()
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', f"MediVoice AI <{EMAIL_HOST_USER}>")
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_BACKEND = (
+    'django.core.mail.backends.smtp.EmailBackend'
+    if EMAIL_HOST_PASSWORD
+    else 'django.core.mail.backends.console.EmailBackend'
+)
 EMAIL_TIMEOUT = 15
