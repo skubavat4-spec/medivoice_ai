@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives, get_connection
 from django.utils import timezone
 
 from notifications.models import Notification
@@ -40,6 +40,40 @@ def get_resend_cooldown_remaining(user, purpose, target_email=None):
     if elapsed < OTP_RESEND_COOLDOWN_SECONDS:
         return max(1, int(OTP_RESEND_COOLDOWN_SECONDS - elapsed))
     return 0
+
+
+def send_medivoice_email(subject, text_body, recipient_list, html_body=None):
+    """Send email via configured backend; if SMTP SSL(465) fails, automatically try STARTTLS(587) fallback."""
+    def _build_msg(connection=None):
+        msg = EmailMultiAlternatives(
+            subject=subject,
+            body=text_body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=recipient_list,
+            connection=connection,
+        )
+        if html_body:
+            msg.attach_alternative(html_body, "text/html")
+        return msg
+
+    try:
+        _build_msg().send(fail_silently=False)
+        return
+    except Exception as first_exc:
+        if settings.EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend":
+            raise first_exc
+        alt_port = 587 if int(getattr(settings, "EMAIL_PORT", 465)) == 465 else 465
+        alt_conn = get_connection(
+            backend="django.core.mail.backends.smtp.EmailBackend",
+            host=settings.EMAIL_HOST,
+            port=alt_port,
+            username=settings.EMAIL_HOST_USER,
+            password=settings.EMAIL_HOST_PASSWORD,
+            use_tls=(alt_port == 587),
+            use_ssl=(alt_port == 465),
+            timeout=15,
+        )
+        _build_msg(connection=alt_conn).send(fail_silently=False)
 
 
 def issue_otp(user, purpose, recipient_email=None, recipient_name=None, enforce_cooldown=False, request=None):
@@ -88,7 +122,7 @@ def issue_otp(user, purpose, recipient_email=None, recipient_name=None, enforce_
     )
 
     try:
-        send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [target_email], fail_silently=False)
+        send_medivoice_email(subject, body, [target_email])
     except Exception as exc:
         token.is_used = True
         token.save(update_fields=["is_used"])

@@ -166,7 +166,7 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedStaticFilesStorage'
 for _env_name in ('.env', '.env.local'):
     _env_path = BASE_DIR / _env_name
     if _env_path.exists():
-        for _line in _env_path.read_text(encoding='utf-8').splitlines():
+        for _line in _env_path.read_text(encoding='utf-8-sig').splitlines():
             _line = _line.strip()
             if _line and not _line.startswith('#') and '=' in _line:
                 _k, _v = _line.split('=', 1)
@@ -175,10 +175,11 @@ for _env_name in ('.env', '.env.local'):
                 if _v and not os.environ.get(_k):
                     os.environ[_k] = _v
 
-# Email (Gmail SMTP when EMAIL_HOST_PASSWORD is configured; console fallback to avoid empty-auth SMTP crashes locally)
+# Email (Gmail SMTP via port 465 SSL — avoids port 587 drops on Windows ISPs/AV; console fallback when no password)
 EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
-EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
-EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 'yes')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 465))
+EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'True' if EMAIL_PORT == 465 else 'False').lower() in ('true', '1', 'yes')
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'False' if EMAIL_USE_SSL else 'True').lower() in ('true', '1', 'yes')
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', 'pythonproject620@gmail.com').strip()
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '').replace(' ', '').strip()
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', f"MediVoice AI <{EMAIL_HOST_USER}>")

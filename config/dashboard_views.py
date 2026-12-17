@@ -25,7 +25,7 @@ from accounts.models import (
 from appointments.models import Appointment, AppointmentStatusHistory
 from assistant.models import AssistantMessage, AssistantSession, IntentCategory
 from config.lookups import ensure_core_lookups
-from config.otp_service import issue_otp, verify_otp
+from config.otp_service import issue_otp, send_medivoice_email, verify_otp
 from hospital.models import Department, DoctorAvailability, HospitalFAQ, HospitalSetting
 from notifications.models import Feedback, Notification
 from patientcare.models import FollowUp, HealthReport, HealthReportType, PatientVisit
@@ -92,14 +92,12 @@ def _send_and_record_staff_invite(request, admin_user, inv_role, inv_email, inv_
         if not settings.EMAIL_HOST_PASSWORD:
             email_err = "Local EMAIL_HOST_PASSWORD is missing. Add your Gmail App Password in the local .env file."
         else:
-            msg_obj = EmailMultiAlternatives(
-                subject=f"MediVoice AI - Official {inv_role} Registration Invitation ({invite_code})",
-                body=text_body,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                to=[inv_email],
+            send_medivoice_email(
+                f"MediVoice AI - Official {inv_role} Registration Invitation ({invite_code})",
+                text_body,
+                [inv_email],
+                html_body=html_body,
             )
-            msg_obj.attach_alternative(html_body, "text/html")
-            msg_obj.send(fail_silently=False)
             email_sent = True
     except Exception as mail_exc:
         email_err = str(mail_exc)
