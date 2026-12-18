@@ -1,18 +1,21 @@
 import json
+import os
 import re
 import secrets
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.hashers import check_password, make_password
 from django.core import signing
+from django.db import transaction
+from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from accounts.models import DoctorProfile, PatientProfile, ReceptionistProfile, Role, User
-from appointments.models import Appointment
+from appointments.models import Appointment, AppointmentStatusHistory
 from assistant.models import AssistantMessage, AssistantSession, IntentCategory
 from django.conf import settings
 from config.appointment_emails import process_due_appointment_reminders
@@ -20,10 +23,70 @@ from config.assistant_engine import process_assistant_turn
 from config.lookups import ensure_core_lookups
 from config.otp_service import PURPOSE_LABELS, get_resend_cooldown_remaining, issue_otp, verify_otp
 from config.pdf_utils import generate_medical_pdf
-from hospital.models import Department, DoctorAvailability, HospitalFAQ, HospitalSetting
-from notifications.models import Notification
+from hospital.models import Department, DoctorAvailability, DoctorLeave, HospitalFAQ, HospitalSetting
+from notifications.models import Feedback, Notification
 from patientcare.models import FollowUp, HealthReport, PatientVisit
 from security.models import AuditLog, PasswordResetToken, UserSession
+
+
+def _validate_dob(dob_str: str):
+    """Validate optional Date of Birth ensuring it does not exceed today's date/year."""
+    raw = (dob_str or "").strip()
+    if not raw:
+        return None, None
+    try:
+        parsed = datetime.strptime(raw, "%Y-%m-%d").date()
+    except ValueError:
+        return None, "Please enter a valid Date of Birth."
+    today = timezone.localdate()
+    if parsed > today or parsed.year > today.year:
+        return None, f"Date of Birth cannot be in the future (must be {today.strftime('%d %b %Y')} or earlier)."
+    if parsed.year < 1900:
+        return None, "Date of Birth year must be 1900 or later."
+    return raw, None
+
+
+def delete_users_cascade(users_qs):
+    """Safely delete non-admin user(s) and all protected dependent records in dependency order."""
+    target_users = list(users_qs)
+    if not target_users:
+        return 0
+    user_ids = [u.user_id for u in target_users]
+    user_emails = [u.email.strip().lower() for u in target_users if u.email]
+
+    with transaction.atomic():
+        pat_ids = list(PatientProfile.objects.filter(user_id__in=user_ids).values_list("patient_id", flat=True))
+        doc_ids = list(DoctorProfile.objects.filter(user_id__in=user_ids).values_list("doctor_id", flat=True))
+        appt_ids = list(Appointment.objects.filter(Q(patient_id__in=pat_ids) | Q(doctor_id__in=doc_ids)).values_list("appointment_id", flat=True))
+        visit_ids = list(PatientVisit.objects.filter(Q(patient_id__in=pat_ids) | Q(doctor_id__in=doc_ids) | Q(appointment_id__in=appt_ids)).values_list("visit_id", flat=True))
+
+        FollowUp.objects.filter(Q(patient_id__in=pat_ids) | Q(doctor_id__in=doc_ids) | Q(visit_id__in=visit_ids)).delete()
+        reports_qs = HealthReport.objects.filter(Q(patient_id__in=pat_ids) | Q(visit_id__in=visit_ids) | Q(uploaded_by_id__in=user_ids))
+        for rep in reports_qs:
+            if rep.file_path and os.path.isfile(rep.file_path):
+                try:
+                    os.remove(rep.file_path)
+                except Exception:
+                    pass
+        reports_qs.delete()
+
+        Feedback.objects.filter(Q(patient_id__in=pat_ids) | Q(appointment_id__in=appt_ids)).delete()
+        Notification.objects.filter(Q(user_id__in=user_ids) | Q(appointment_id__in=appt_ids)).delete()
+        AppointmentStatusHistory.objects.filter(appointment_id__in=appt_ids).delete()
+        PatientVisit.objects.filter(visit_id__in=visit_ids).delete()
+        Appointment.objects.filter(appointment_id__in=appt_ids).delete()
+        DoctorLeave.objects.filter(doctor_id__in=doc_ids).delete()
+        DoctorAvailability.objects.filter(doctor_id__in=doc_ids).delete()
+        AssistantMessage.objects.filter(session__user_id__in=user_ids).delete()
+        AssistantSession.objects.filter(user_id__in=user_ids).delete()
+        PasswordResetToken.objects.filter(Q(user_id__in=user_ids) | Q(target_email__in=user_emails)).delete()
+        UserSession.objects.filter(user_id__in=user_ids).delete()
+        AuditLog.objects.filter(user_id__in=user_ids).delete()
+        PatientProfile.objects.filter(patient_id__in=pat_ids).delete()
+        DoctorProfile.objects.filter(doctor_id__in=doc_ids).delete()
+        ReceptionistProfile.objects.filter(user_id__in=user_ids).delete()
+        deleted_count, _ = User.objects.filter(user_id__in=user_ids).delete()
+    return len(target_users)
 
 
 def _start_otp_flow(request, target_user, purpose, recipient_email=None, recipient_name=None, next_step="login", enforce_cooldown=False):
@@ -209,12 +272,15 @@ def register_view(request):
                 "date_of_birth": request.POST.get("date_of_birth") or "",
             }
 
+            dob_val, dob_err = _validate_dob(form_data["date_of_birth"])
             if not full_name:
                 error = "Full name is required."
             elif not re.fullmatch(r"\d{10}", phone):
                 error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
             elif not email or "@" not in email:
                 error = "Please enter a valid email address."
+            elif dob_err:
+                error = dob_err
             elif len(password) < 8:
                 error = "Password must be at least 8 characters long."
             elif password != confirm_password:
@@ -231,7 +297,7 @@ def register_view(request):
                     "email": email,
                     "password_hash": make_password(password),
                     "gender": form_data["gender"] or None,
-                    "date_of_birth": form_data["date_of_birth"] or None,
+                    "date_of_birth": dob_val,
                 }
                 sent, _, mail_err = _start_otp_flow(
                     request,
@@ -831,10 +897,13 @@ def patient_profile(request):
         if action == "update_profile":
             phone = (request.POST.get("phone") or "").strip()
             em_phone = (request.POST.get("emergency_contact_phone") or "").strip()
+            dob_val, dob_err = _validate_dob(request.POST.get("date_of_birth"))
             if not re.fullmatch(r"\d{10}", phone):
                 messages.error(request, "Phone number must be exactly 10 digits (numbers only).")
             elif em_phone and not re.fullmatch(r"\d{10}", em_phone):
                 messages.error(request, "Emergency contact phone must be exactly 10 digits (numbers only).")
+            elif dob_err:
+                messages.error(request, dob_err)
             elif User.objects.filter(phone=phone).exclude(user_id=user.user_id).exists():
                 messages.error(request, "This phone number is already used by another account.")
             else:
@@ -845,13 +914,25 @@ def patient_profile(request):
 
                 patient_profile.gender = (request.POST.get("gender") or "").strip() or None
                 patient_profile.blood_group = (request.POST.get("blood_group") or "").strip() or None
-                patient_profile.date_of_birth = request.POST.get("date_of_birth") or None
+                patient_profile.date_of_birth = dob_val
                 patient_profile.address = (request.POST.get("address") or "").strip() or None
                 patient_profile.emergency_contact_name = (request.POST.get("emergency_contact_name") or "").strip() or None
                 patient_profile.emergency_contact_phone = em_phone or None
                 patient_profile.save()
                 messages.success(request, "Profile updated successfully.")
             return redirect("patient_profile")
+
+        elif action == "delete_patient_account":
+            if request.POST.get("confirm_delete") != "yes":
+                messages.error(request, "Please confirm permanent account deletion before submitting.")
+                return redirect("patient_profile")
+            delete_users_cascade([user])
+            request.session.flush()
+            messages.success(
+                request,
+                "Your patient account and profile data have been permanently deleted. Please register again to use MediVoice AI.",
+            )
+            return redirect("register")
 
         elif action == "book_appointment":
             doc = get_object_or_404(DoctorProfile, doctor_id=request.POST.get("doctor_id"))

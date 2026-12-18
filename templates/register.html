@@ -191,8 +191,8 @@
                                             </select>
                                         </div>
                                         <div class="col-md-6">
-                                            <label class="form-label small fw-bold text-dark mb-1">Date of Birth</label>
-                                            <input type="date" name="date_of_birth" value="{{ form_data.date_of_birth|default:'' }}" class="form-control">
+                                            <label for="id_dob" class="form-label small fw-bold text-dark mb-1">Date of Birth</label>
+                                            <input type="date" id="id_dob" name="date_of_birth" min="1900-01-01" max="{% now 'Y-m-d' %}" value="{{ form_data.date_of_birth|default:'' }}" class="form-control">
                                         </div>
                                     </div>
 
@@ -306,11 +306,18 @@ function togglePasswordVisibility(fieldId, btn) {
 function validateRegisterForm() {
     const alertBox = document.getElementById('clientErrorAlert');
     const phone = document.getElementById('id_phone').value.trim();
+    const dob = document.getElementById('id_dob').value.trim();
     const pwd = document.getElementById('id_password').value;
     const confirmPwd = document.getElementById('id_confirm_password').value;
+    const todayIso = new Date().toISOString().split('T')[0];
 
     if (!/^\d{10}$/.test(phone)) {
         alertBox.textContent = 'Phone number must be exactly 10 digits (numbers 0-9 only).';
+        alertBox.classList.remove('d-none');
+        return false;
+    }
+    if (dob && (dob > todayIso || parseInt(dob.slice(0, 4), 10) > new Date().getFullYear() || dob < '1900-01-01')) {
+        alertBox.textContent = 'Date of Birth cannot be a future year or date.';
         alertBox.classList.remove('d-none');
         return false;
     }
@@ -324,6 +331,16 @@ function validateRegisterForm() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    const dobInput = document.getElementById('id_dob');
+    if (dobInput) {
+        const todayIso = new Date().toISOString().split('T')[0];
+        dobInput.setAttribute('max', todayIso);
+        dobInput.addEventListener('change', function () {
+            if (this.value && this.value > todayIso) {
+                this.value = todayIso;
+            }
+        });
+    }
     switchRegMode(INITIAL_REG_MODE);
 });
 </script>

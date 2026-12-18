@@ -239,7 +239,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold">Date of Birth</label>
-                            <input type="date" name="date_of_birth" class="form-control" value="{{ patient_profile.date_of_birth|date:'Y-m-d' }}">
+                            <input type="date" name="date_of_birth" id="patProfileDob" min="1900-01-01" max="{% now 'Y-m-d' %}" class="form-control" value="{{ patient_profile.date_of_birth|date:'Y-m-d' }}">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">Emergency Contact Name</label>
@@ -287,7 +287,60 @@
                         </button>
                     </div>
                 </form>
+
+                <hr class="my-4">
+                <!-- Danger Zone: Delete Patient Account -->
+                <div class="p-4 rounded-4 border border-danger border-opacity-50" style="background: #fff5f5;">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                        <div>
+                            <h6 class="fw-bold text-danger mb-1">
+                                <i class="bi bi-exclamation-octagon-fill me-1"></i> Delete Account &amp; Profile
+                            </h6>
+                            <p class="small text-muted mb-0">
+                                Permanently delete your patient account, appointments, reports, and personal records. To access MediVoice AI again later, you will need to register from scratch.
+                            </p>
+                        </div>
+                        <button type="button" class="btn btn-danger rounded-3 fw-bold px-4" data-bs-toggle="modal" data-bs-target="#deletePatientAccountModal">
+                            <i class="bi bi-trash3-fill me-1"></i> Delete My Account
+                        </button>
+                    </div>
+                </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Account Confirmation Modal -->
+<div class="modal fade" id="deletePatientAccountModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom bg-danger bg-opacity-10">
+                <h5 class="modal-title fw-bold text-danger">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>Permanently Delete Account?
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete_patient_account">
+                <div class="modal-body">
+                    <p class="small text-dark mb-3">
+                        This action <strong>cannot be undone</strong>. Your profile (<strong>{{ app_user.email }}</strong>), appointments, visits, prescriptions, and uploaded reports will be removed permanently.
+                    </p>
+                    <div class="form-check p-3 bg-light rounded-3 border">
+                        <input class="form-check-input ms-0 me-2" type="checkbox" name="confirm_delete" value="yes" id="confirmPatDeleteCheck" required>
+                        <label class="form-check-label small fw-semibold text-dark" for="confirmPatDeleteCheck">
+                            Yes, permanently delete my account (I will re-register if needed later).
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light rounded-3" data-bs-dismiss="modal">Keep Account</button>
+                    <button type="submit" class="btn btn-danger rounded-3 fw-bold px-4">
+                        <i class="bi bi-trash3-fill me-1"></i> Confirm &amp; Delete
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -342,4 +395,18 @@
         </div>
     </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const dob = document.getElementById('patProfileDob');
+    if (dob) {
+        const todayIso = new Date().toISOString().split('T')[0];
+        dob.setAttribute('max', todayIso);
+        dob.addEventListener('change', function () {
+            if (this.value && this.value > todayIso) {
+                this.value = todayIso;
+            }
+        });
+    }
+});
+</script>
 {% endblock %}
