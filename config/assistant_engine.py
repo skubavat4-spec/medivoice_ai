@@ -1,8 +1,7 @@
 import calendar
-import json
+import difflib
 import re
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal
 
 from django.utils import timezone
 
@@ -14,6 +13,77 @@ from patientcare.models import FollowUp, HealthReport, PatientVisit
 
 BOOKING_SESSION_KEY = "assistant_booking_state"
 LANG_SESSION_KEY = "assistant_lang"
+
+# Digits & spoken Indic number normalization
+_INDIC_DIGIT_TRANS = str.maketrans("૦૧૨૩૪૫૬૭૮૯०१२३४५६७८९", "01234567890123456789")
+
+_SPOKEN_NUMBERS = {
+    "first": "1", "one": "1", "pehle": "1", "pehla": "1", "pelo": "1", "pahelo": "1", "ek": "1", "એક": "1", "પહેલો": "1", "પહેલા": "1", "एक": "1", "पहला": "1",
+    "second": "2", "two": "2", "dusra": "2", "bijo": "2", "be": "2", "બે": "2", "બીજો": "2", "दो": "2", "दूसरा": "2",
+    "third": "3", "three": "3", "tisra": "3", "trijo": "3", "tran": "3", "ત્રણ": "3", "ત્રીજો": "3", "तीन": "3", "तीसरा": "3",
+    "four": "4", "char": "4", "ચાર": "4", "चार": "4",
+    "five": "5", "panch": "5", "paanch": "5", "પાંચ": "5", "पांच": "5", "पाँच": "5",
+    "six": "6", "chha": "6", "chhe": "6", "છ": "6", "छह": "6",
+    "seven": "7", "saat": "7", "સાત": "7", "सात": "7",
+    "eight": "8", "aath": "8", "આઠ": "8", "आठ": "8",
+    "nine": "9", "nav": "9", "nau": "9", "નવ": "9", "नौ": "9",
+    "ten": "10", "das": "10", "દસ": "10", "दस": "10",
+    "eleven": "11", "agiyar": "11", "gyarah": "11", "અગિયાર": "11", "ग्यारह": "11",
+    "twelve": "12", "baar": "12", "barah": "12", "બાર": "12", "बारह": "12",
+}
+
+# Lightweight Gujarati + Devanagari -> Latin phonetic map for matching Doctor / Department names
+_INDIC_PHONETIC_MAP = {
+    # Vowels & Matras (Gujarati + Devanagari)
+    "અ": "a", "આ": "a", "ા": "a", "ઇ": "i", "ઈ": "i", "િ": "i", "ી": "i", "ઉ": "u", "ઊ": "u", "ુ": "u", "ૂ": "u",
+    "એ": "e", "ે": "e", "ઐ": "ai", "ૈ": "ai", "ઓ": "o", "ો": "o", "ઑ": "o", "ૉ": "o", "ઔ": "au", "ૌ": "au", "ં": "n", "ઃ": "h",
+    "अ": "a", "आ": "a", "ा": "a", "इ": "i", "ई": "i", "ि": "i", "ी": "i", "उ": "u", "ऊ": "u", "ु": "u", "ू": "u",
+    "ए": "e", "े": "e", "ऐ": "ai", "ै": "ai", "ओ": "o", "ो": "o", "ऑ": "o", "ॉ": "o", "औ": "au", "ौ": "au", "ं": "n", "ः": "h",
+    # Consonants (Gujarati)
+    "ક": "k", "ખ": "kh", "ગ": "g", "ઘ": "gh", "ચ": "ch", "છ": "chh", "જ": "j", "ઝ": "jh",
+    "ટ": "t", "ઠ": "th", "ડ": "d", "ઢ": "dh", "ણ": "n", "ત": "t", "થ": "th", "દ": "d", "ધ": "dh", "ન": "n",
+    "પ": "p", "ફ": "f", "બ": "b", "ભ": "bh", "મ": "m", "ય": "y", "ર": "r", "લ": "l", "ળ": "l", "વ": "v",
+    "શ": "sh", "ષ": "sh", "સ": "s", "હ": "h", "ક્ષ": "ksh", "જ્ઞ": "gn", "્": "",
+    # Consonants (Devanagari)
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "च": "ch", "छ": "chh", "ज": "j", "झ": "jh",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n", "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "f", "ब": "b", "भ": "bh", "म": "m", "य": "y", "र": "r", "ल": "l", "व": "v",
+    "श": "sh", "ष": "sh", "स": "s", "ह": "h", "्": "", "़": "",
+}
+
+
+def _normalize_digits(text: str) -> str:
+    s = (text or "").translate(_INDIC_DIGIT_TRANS)
+    # Replace standalone spoken number words gently
+    tokens = re.split(r"(\s+)", s)
+    out = []
+    for tok in tokens:
+        low = tok.lower().strip(".,!?")
+        if low in _SPOKEN_NUMBERS:
+            out.append(_SPOKEN_NUMBERS[low])
+        else:
+            out.append(tok)
+    return "".join(out)
+
+
+def _indic_to_latin(text: str) -> str:
+    if not text:
+        return ""
+    s = text.lower()
+    # Multi-char ligatures first
+    for k in ("ક્ષ", "જ્ઞ", "क्ष", "ज्ञ"):
+        s = s.replace(k, "ksh" if k in ("ક્ષ", "क्ष") else "gn")
+    res = []
+    for ch in s:
+        if ch in _INDIC_PHONETIC_MAP:
+            res.append(_INDIC_PHONETIC_MAP[ch])
+        else:
+            res.append(ch)
+    latin = "".join(res)
+    # Normalize common phonetic equivalences: w<->v, ph<->f, c->k
+    latin = latin.replace("w", "v").replace("ph", "f")
+    return re.sub(r"\s+", " ", latin).strip()
+
 
 # Trilingual Health Guidance Catalog: (keywords_tuple, department_name, {en, hi, gu})
 HEALTH_RULES = [
@@ -193,7 +263,6 @@ def detect_language(text: str, explicit_lang: str = None, session_lang: str = "e
     if any(p in q for p in ("speak in english", "in english", "english me", "અંગ્રેજીમાં", "अंग्रेजी में")):
         return "en"
 
-    # Script auto-detection overrides dropdown cleanly when user types/speaks native script
     if re.search(r"[\u0A80-\u0AFF]", text or ""):
         return "gu"
     if re.search(r"[\u0900-\u097F]", text or ""):
@@ -215,24 +284,22 @@ def _tr(lang: str, en_text: str, hi_text: str, gu_text: str) -> str:
 
 
 def _extract_date_from_text(text: str, today: date):
-    q = text.lower().strip()
-    if any(k in q for k in ("day after tomorrow", "parso", "परसों", "પરમદિવસે", "પરમ દિવસે")):
+    q = _normalize_digits(text).lower().strip()
+    if any(k in q for k in ("day after tomorrow", "parso", "परसों", "પરમદિવસે", "પરમ દિવસે", "param divase", "paramdivase")):
         return today + timedelta(days=2)
-    if any(k in q for k in ("tomorrow", "tmrw", "tommorrow", "kal", "कल", "આવતીકાલે", "આવતીકાલ", "કાલે")):
+    if any(k in q for k in ("tomorrow", "tmrw", "tommorrow", "kal", "कल", "આવતીકાલે", "આવતીકાલ", "આવતી કાલે", "આવતી કાલ", "કાલે", "કાલ", "aavtikale", "avtikale", "kale")):
         return today + timedelta(days=1)
-    if any(k in q for k in ("today", "aaj", "आज", "આજે", "આજ")):
+    if any(k in q for k in ("today", "aaj", "आज", "આજે", "આજ", "aaje")):
         return today
 
-    # ISO YYYY-MM-DD
-    m = re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", q)
+    m = re.search(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)", q)
     if m:
         try:
             return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
         except ValueError:
             pass
 
-    # DD/MM/YYYY or DD-MM-YYYY or DD/MM
-    m = re.search(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b", q)
+    m = re.search(r"(?<!\d)(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?(?!\d)", q)
     if m:
         d_num, m_num = int(m.group(1)), int(m.group(2))
         y_num = int(m.group(3)) if m.group(3) else today.year
@@ -246,10 +313,25 @@ def _extract_date_from_text(text: str, today: date):
         except ValueError:
             pass
 
-    # Month names: "20 Dec" or "December 20"
+    # Day number + "tarikh" / "તારીખ" / "तारीख"
+    m_tar = re.search(r"(?<!\d)(\d{1,2})\s*(?:tarikh|તારીખ|तारीख|th|st|nd|rd)\b", q)
+    if m_tar:
+        d_num = int(m_tar.group(1))
+        if 1 <= d_num <= 31:
+            try:
+                parsed = date(today.year, today.month, d_num)
+                if parsed < today:
+                    nxt_m = today.month + 1
+                    nxt_y = today.year + (1 if nxt_m > 12 else 0)
+                    nxt_m = 1 if nxt_m > 12 else nxt_m
+                    parsed = date(nxt_y, nxt_m, d_num)
+                return parsed
+            except ValueError:
+                pass
+
     months = {m.lower(): idx for idx, m in enumerate(calendar.month_name) if m}
     months.update({m.lower(): idx for idx, m in enumerate(calendar.month_abbr) if m})
-    m1 = re.search(r"\b(\d{1,2})\s+([a-z]{3,9})(?:\s+(\d{4}))?\b", q)
+    m1 = re.search(r"(?<!\d)(\d{1,2})\s+([a-z]{3,9})(?:\s+(\d{4}))?\b", q)
     if m1 and m1.group(2) in months:
         try:
             yr = int(m1.group(3)) if m1.group(3) else today.year
@@ -259,7 +341,7 @@ def _extract_date_from_text(text: str, today: date):
             return parsed
         except ValueError:
             pass
-    m2 = re.search(r"\b([a-z]{3,9})\s+(\d{1,2})(?:\s*,?\s*(\d{4}))?\b", q)
+    m2 = re.search(r"\b([a-z]{3,9})\s+(\d{1,2})(?:\s*,?\s*(\d{4}))?(?!\d)", q)
     if m2 and m2.group(1) in months:
         try:
             yr = int(m2.group(3)) if m2.group(3) else today.year
@@ -270,7 +352,6 @@ def _extract_date_from_text(text: str, today: date):
         except ValueError:
             pass
 
-    # Weekday names
     weekdays = {
         "monday": 0, "mon": 0, "somvar": 0, "સોમવાર": 0, "सोमवार": 0,
         "tuesday": 1, "tue": 1, "mangalvar": 1, "મંગળવાર": 1, "मंगलवार": 1,
@@ -287,19 +368,24 @@ def _extract_date_from_text(text: str, today: date):
     return None
 
 
-def _extract_time_from_text(text: str):
-    q = text.lower().strip()
-    is_pm_hint = any(k in q for k in ("pm", "p.m", "evening", "afternoon", "shaam", "dopahar", "sanje", "bapore", "शाम", "दोपहर", "બપોરે", "સાંજે"))
-    is_am_hint = any(k in q for k in ("am", "a.m", "morning", "subah", "savare", "सुबह", "સવારે"))
+def _extract_time_from_text(text: str, allow_bare_hour: bool = False):
+    q = _normalize_digits(text).lower().strip()
+    is_pm_hint = any(k in q for k in ("pm", "p.m", "evening", "afternoon", "shaam", "dopahar", "sanje", "bapore", "bapor", "शाम", "दोपहर", "બપોર", "બપોરે", "સાંજ", "સાંજે", "સાંજના"))
+    is_am_hint = any(k in q for k in ("am", "a.m", "morning", "subah", "savare", "savar", "सुबह", "સવાર", "સવારે", "સવારના"))
 
-    # Match "10:30 am", "10:30", "4 pm", "11 baje", "10 વાગ્યે"
-    m = re.search(r"(?<!\d)(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|baje|बजे|વાગ્યે)?(?!\d)", q)
+    m = re.search(r"(?<!\d)(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|baje|बजे|વાગ્યે|વાગે|vage|vagye)?(?!\d)", q)
     if m:
         hr = int(m.group(1))
         mn = int(m.group(2) or 0)
         suffix = (m.group(3) or "").replace(".", "")
-        # Avoid falsely treating a bare date number or doctor option number ("1", "2026") as time unless :, am/pm, or time cue is present
-        has_time_clue = bool(m.group(2) is not None or suffix or is_pm_hint or is_am_hint or any(w in q for w in ("at ", "time", "slot", "बजे", "વાગ્યે", "baje")))
+        has_time_clue = bool(
+            allow_bare_hour
+            or m.group(2) is not None
+            or suffix
+            or is_pm_hint
+            or is_am_hint
+            or any(w in q for w in ("at ", "time", "slot", "बजे", "વાગ્યે", "વાગે", "baje", "vage"))
+        )
         if has_time_clue and 0 <= hr <= 23 and 0 <= mn <= 59:
             if suffix == "pm" and 1 <= hr <= 11:
                 hr += 12
@@ -308,40 +394,63 @@ def _extract_time_from_text(text: str):
             elif suffix not in ("am", "pm") and is_pm_hint and 1 <= hr <= 8:
                 hr += 12
             elif suffix not in ("am", "pm") and not is_am_hint and 1 <= hr <= 7:
-                # Clinic hours 1..7 without am/pm usually mean afternoon/evening (1 PM - 7 PM)
                 hr += 12
             return time(hr, mn)
 
-    if any(k in q for k in ("morning", "subah", "savare", "સવાર", "સવારે", "सुबह")):
+    if is_am_hint:
         return time(10, 0)
-    if any(k in q for k in ("afternoon", "dopahar", "bapore", "બપોર", "બપોરે", "दोपहर")):
+    if any(k in q for k in ("afternoon", "dopahar", "bapore", "bapor", "બપોર", "બપોરે", "दोपहर")):
         return time(14, 30)
-    if any(k in q for k in ("evening", "shaam", "sanje", "સાંજ", "સાંજે", "शाम")):
+    if any(k in q for k in ("evening", "shaam", "sanje", "સાંજ", "સાંજે", "સાંજના", "शाम")):
         return time(17, 30)
     return None
 
 
 def _match_doctor(text: str, docs_list):
-    q = text.lower().strip()
-    # Option number e.g. "1" or "doctor 2"
-    num_m = re.fullmatch(r"(?:doctor|dr|option|no|#|\s)*(\d{1,2})", q)
+    if not docs_list:
+        return None
+    norm = _normalize_digits(text).lower().strip()
+    # Option number e.g. "1", "doctor 1", "number 2"
+    num_m = re.fullmatch(r"(?:doctor|dr\.?|option|number|no\.?|#|\s)*(\d{1,2})\s*", norm)
     if num_m:
         idx = int(num_m.group(1)) - 1
         if 0 <= idx < len(docs_list):
             return docs_list[idx]
 
-    # Exact / partial name match (ignore "dr." prefix)
+    latin_q = _indic_to_latin(norm)
+    q_words = [w for w in re.split(r"[^a-z0-9]+", latin_q) if len(w) >= 3 and w not in ("doctor", "dr", "appointment", "book", "karo", "kari", "chhe", "hai", "sathe", "sath")]
+
+    # Direct Latin or transliterated substring match against Doctor name
     for d in docs_list:
-        raw_name = d.user.full_name.lower()
+        raw_name = d.user.full_name.lower().replace("w", "v")
         clean_name = re.sub(r"\bdr\.?\s*", "", raw_name).strip()
-        tokens = [t for t in re.split(r"\s+", clean_name) if len(t) >= 3]
-        if raw_name in q or clean_name in q or any(tok in q for tok in tokens):
+        tokens = [t for t in re.split(r"[^a-z0-9]+", clean_name) if len(t) >= 3]
+        if raw_name in latin_q or clean_name in latin_q or any(tok in latin_q for tok in tokens):
             return d
 
-    # Department match if only 1-N doctors in that department
+    # Fuzzy similarity match (handles SpeechRecognition spelling differences like Swati/Swathi/Svati)
+    best_doc = None
+    best_score = 0.0
     for d in docs_list:
-        if d.department.department_name.lower() in q:
+        clean_name = re.sub(r"\bdr\.?\s*", "", d.user.full_name.lower().replace("w", "v")).strip()
+        doc_tokens = [t for t in re.split(r"[^a-z0-9]+", clean_name) if len(t) >= 3]
+        for qw in q_words:
+            for dt in doc_tokens:
+                score = difflib.SequenceMatcher(None, qw, dt).ratio()
+                if score > best_score:
+                    best_score = score
+                    best_doc = d
+    if best_score >= 0.72 and best_doc:
+        return best_doc
+
+    # Department match (English or transliterated Hindi/Gujarati e.g. "કાર્ડિયોલોજી" -> cardiology)
+    for d in docs_list:
+        dept_l = d.department.department_name.lower().replace("w", "v")
+        if dept_l in latin_q:
             return d
+        for qw in q_words:
+            if difflib.SequenceMatcher(None, qw, dept_l).ratio() >= 0.75:
+                return d
     return None
 
 
@@ -357,14 +466,53 @@ def _is_cancel_word(q: str) -> bool:
 
 
 def _is_confirm_word(q: str) -> bool:
-    clean = re.sub(r"[.!?,]+", " ", q).strip()
+    clean = re.sub(r"[.!?,।]+", " ", q).strip()
     words = {
-        "yes", "y", "yeah", "yep", "confirm", "confirmed", "ok", "okay", "sure", "done", "book", "proceed",
-        "haan", "ha", "han", "hanji", "theek hai", "thik hai", "kar do", "kardo",
+        "yes", "y", "yeah", "yep", "confirm", "confirmed", "ok", "okay", "sure", "done", "book", "proceed", "submit",
+        "haan", "ha", "han", "hanji", "theek hai", "thik hai", "kar do", "kardo", "bhejo",
         "हाँ", "हां", "कन्फर्म", "ठीक है", "बुक करें", "कर दो",
-        "હા", "હાં", "કન્ફર્મ", "બરાબર", "બુક કરો", "કરી દો",
+        "હા", "હાં", "કન્ફર્મ", "બરાબર", "બુક કરો", "કરી દો", "મોકલો",
     }
-    return clean in words or any(w in clean.split() for w in ("yes", "confirm", "haan", "हाँ", "हां", "હા"))
+    return clean in words or any(w in clean.split() for w in ("yes", "confirm", "haan", "हाँ", "हां", "હા", "હાં", "કન્ફર્મ", "कन्फर्म"))
+
+
+def _step_options(lang: str, step: str, docs_list):
+    if step == "doctor":
+        opts = [
+            {"label": f"{idx}. {d.user.full_name} ({d.department.department_name})", "value": str(idx)}
+            for idx, d in enumerate(docs_list[:6], 1)
+        ]
+        opts.append({"label": _tr(lang, "Cancel", "रद्द करें", "રદ કરો"), "value": "cancel"})
+        return opts
+    if step == "date":
+        return [
+            {"label": _tr(lang, "Today", "आज", "આજે"), "value": _tr(lang, "today", "आज", "આજે")},
+            {"label": _tr(lang, "Tomorrow", "कल", "આવતીકાલે"), "value": _tr(lang, "tomorrow", "कल", "આવતીકાલે")},
+            {"label": _tr(lang, "Day After Tomorrow", "परसों", "પરમદિવસે"), "value": _tr(lang, "day after tomorrow", "परसों", "પરમદિવસે")},
+            {"label": _tr(lang, "Cancel", "रद्द करें", "રદ કરો"), "value": "cancel"},
+        ]
+    if step == "time":
+        return [
+            {"label": "09:30 AM", "value": "09:30 AM"},
+            {"label": "10:30 AM", "value": "10:30 AM"},
+            {"label": "12:00 PM", "value": "12:00 PM"},
+            {"label": "04:00 PM", "value": "04:00 PM"},
+            {"label": "06:00 PM", "value": "06:00 PM"},
+            {"label": _tr(lang, "Cancel", "रद्द करें", "રદ કરો"), "value": "cancel"},
+        ]
+    if step == "reason":
+        return [
+            {"label": _tr(lang, "Fever / Cold", "बुखार / सर्दी", "તાવ / શરદી"), "value": _tr(lang, "Fever and body ache", "बुखार और शरीर दर्द", "તાવ અને શરીરનો દુખાવો")},
+            {"label": _tr(lang, "General Checkup", "सामान्य जांच", "સામાન્ય તપાસ"), "value": _tr(lang, "General Checkup", "सामान्य जांच", "સામાન્ય તપાસ")},
+            {"label": _tr(lang, "Online Consultation", "ऑनलाइन परामर्श", "ઓનલાઈન કન્સલ્ટેશન"), "value": _tr(lang, "Online video consultation", "ऑनलाइन वीडियो परामर्श", "ઓનલાઈન વિડીયો તપાસ")},
+            {"label": _tr(lang, "Skip", "छोड़ें", "સ્કિપ"), "value": "skip"},
+        ]
+    if step == "confirm":
+        return [
+            {"label": _tr(lang, "Confirm & Send Request", "कन्फर्म करें और भेजें", "કન્ફર્મ કરો અને મોકલો"), "value": "confirm"},
+            {"label": _tr(lang, "Cancel", "रद्द करें", "રદ કરો"), "value": "cancel"},
+        ]
+    return []
 
 
 def _create_pending_appointment(patient_profile, doctor, req_date: date, req_time: time, appt_type: str, reason: str, channel: str, lang: str):
@@ -388,7 +536,7 @@ def _create_pending_appointment(patient_profile, doctor, req_date: date, req_tim
         old_status="New",
         new_status="Pending",
         changed_by=patient_profile.user,
-        change_reason=f"Booked via MediVoice {channel} Assistant ({lang.upper()}) — awaiting Receptionist confirmation",
+        change_reason=f"Requested via MediVoice {channel} Assistant ({lang.upper()}) — awaiting Receptionist confirmation",
     )
     Notification.objects.create(
         user=patient_profile.user,
@@ -434,7 +582,7 @@ def _is_personal_records_query(q: str) -> bool:
     history_markers = (
         "my ", "mera ", "meri ", "mari ", "maro ", "report", "pdf", "medicine", "dawai", "dava",
         "prescription", "follow", "visit", "status", "history", "रिपोर्ट", "दवाई", "मेरी", "मेरा",
-        "મારી", "મારા", "રિપોર્ટ", "દવા", "સ્ટેટસ",
+        "મારી", "મારા", "રિપોર્ટ", "દવા", "સ્ટેટસ", "બતાવો", "दिखाएं",
     )
     book_markers = ("book", "बुक", "બુક", "નવી એપોઇન્ટમેન્ટ", "नई अपॉइंटमेंट", "schedule new")
     return any(w in q for w in history_markers) and not any(b in q for b in book_markers)
@@ -448,21 +596,65 @@ def _is_booking_intent(q: str) -> bool:
     return any(t in q for t in triggers)
 
 
-def _extract_reason_and_type(text: str, active_depts):
+def _extract_reason_and_type(text: str):
     q = text.lower()
     appt_type = "Online" if any(k in q for k in ("online", "video", "tele", "ऑनलाइन", "ઓનલાઇન")) else "In-Person"
     dept_hint, _ = _match_health_rule(q)
-    for phrase in ("reason", "for ", "because ", "problem", "symptom", "fever", "cough", "pain", "headache", "checkup", "बुखार", "दर्द", "તાવ", "દુખાવો", "તપાસ"):
+    for phrase in ("reason", "for ", "because ", "problem", "symptom", "fever", "cough", "pain", "headache", "checkup", "बुखार", "दर्द", "તાવ", "દુખાવો", "તપાસ", "માટે"):
         if phrase in q:
             return text.strip(), appt_type, dept_hint
     return "", appt_type, dept_hint
 
 
-def process_assistant_turn(request, user, text: str, channel: str = "Text", explicit_lang: str = None, format_prescriptions_fn=None):
-    """Main trilingual + booking-capable MediVoice AI turn processor."""
+def _sanitize_booking_state(raw):
+    if not isinstance(raw, dict):
+        return None
+    step = raw.get("step")
+    if step not in ("doctor", "date", "time", "reason", "confirm"):
+        return None
+    return {
+        "step": step,
+        "doctor_id": raw.get("doctor_id"),
+        "date": raw.get("date"),
+        "time": raw.get("time"),
+        "appt_type": raw.get("appt_type") if raw.get("appt_type") in ("In-Person", "Online") else "In-Person",
+        "reason": str(raw.get("reason") or "")[:220],
+    }
+
+
+def _save_booking_state(request, state):
+    if state is None:
+        request.session.pop(BOOKING_SESSION_KEY, None)
+    else:
+        request.session[BOOKING_SESSION_KEY] = state
+    request.session.modified = True
+
+
+def _latest_appt_payload(patient_profile):
+    if not patient_profile:
+        return None
+    ap = Appointment.objects.select_related("doctor__user", "department").filter(patient=patient_profile).order_by("-created_at", "-appointment_id").first()
+    if not ap:
+        return None
+    ap_d = (ap.appointment_date or ap.requested_date).strftime("%d %b %Y")
+    ap_t = (ap.appointment_time or ap.requested_time).strftime("%I:%M %p")
+    return {
+        "code": ap.appointment_code,
+        "status": ap.status,
+        "doctor": ap.doctor.user.full_name,
+        "department": ap.department.department_name,
+        "date": ap_d,
+        "time": ap_t,
+        "source": ap.request_source,
+    }
+
+
+def process_assistant_turn(request, user, text: str, channel: str = "Text", explicit_lang: str = None, client_booking_state=None, format_prescriptions_fn=None):
+    """Main trilingual + stateless/session booking-capable MediVoice AI turn processor."""
     session_lang = request.session.get(LANG_SESSION_KEY, "en")
     lang = detect_language(text, explicit_lang=explicit_lang, session_lang=session_lang)
     request.session[LANG_SESSION_KEY] = lang
+    request.session.modified = True
 
     q = text.lower().strip()
     patient_profile = PatientProfile.objects.filter(user=user).first()
@@ -474,70 +666,95 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
     intent_name = "hospital_faq"
     booked_code = None
 
-    # Explicit language switch acknowledgement
+    # Explicit language switch command
     if any(p in q for p in ("speak in gujarati", "gujarati ma", "gujarati me", "ગુજરાતીમાં બોલો", "ગુજરાતીમાં વાત")):
         request.session[LANG_SESSION_KEY] = "gu"
+        request.session.modified = True
         return {
             "reply": f"નમસ્તે {user.full_name}! હવે હું ગુજરાતીમાં વાત કરીશ. તમે મને સ્વાસ્થ્યના સવાલો, ડોક્ટરની માહિતી, અથવા એપોઇન્ટમેન્ટ બુક કરવા વિશે પૂછી શકો છો.",
             "language": "gu",
             "intent": "hospital_faq",
             "booking_step": None,
+            "booking_state": request.session.get(BOOKING_SESSION_KEY),
             "booked_code": None,
+            "options": [],
+            "latest_appointment": _latest_appt_payload(patient_profile),
         }
     if any(p in q for p in ("speak in hindi", "hindi me", "hindi mein", "हिन्दी में बोलो", "हिंदी में बात")):
         request.session[LANG_SESSION_KEY] = "hi"
+        request.session.modified = True
         return {
             "reply": f"नमस्ते {user.full_name}! अब मैं हिन्दी में बात करूँगा। आप मुझसे स्वास्थ्य सलाह, डॉक्टर की जानकारी या अपॉइंटमेंट बुक करने के बारे में पूछ सकते हैं।",
             "language": "hi",
             "intent": "hospital_faq",
             "booking_step": None,
+            "booking_state": request.session.get(BOOKING_SESSION_KEY),
             "booked_code": None,
+            "options": [],
+            "latest_appointment": _latest_appt_payload(patient_profile),
         }
     if any(p in q for p in ("speak in english", "in english", "english me")):
         request.session[LANG_SESSION_KEY] = "en"
+        request.session.modified = True
         return {
             "reply": f"Hello {user.full_name}! Switched to English. You can ask me health questions, doctor availability, or book an appointment.",
             "language": "en",
             "intent": "hospital_faq",
             "booking_step": None,
+            "booking_state": request.session.get(BOOKING_SESSION_KEY),
             "booked_code": None,
+            "options": [],
+            "latest_appointment": _latest_appt_payload(patient_profile),
         }
 
-    booking_state = request.session.get(BOOKING_SESSION_KEY)
+    booking_state = _sanitize_booking_state(request.session.get(BOOKING_SESSION_KEY)) or _sanitize_booking_state(client_booking_state)
 
-    # Allow cancelling an ongoing booking wizard cleanly
+    # Cancel ongoing booking wizard
     if booking_state and _is_cancel_word(q):
-        request.session.pop(BOOKING_SESSION_KEY, None)
+        _save_booking_state(request, None)
         reply = _tr(
             lang,
             "Appointment booking request cancelled. Feel free to ask any health question or start a new booking anytime.",
             "अपॉइंटमेंट बुकिंग प्रक्रिया रद्द कर दी गई है। आप कोई भी स्वास्थ्य प्रश्न पूछ सकते हैं या कभी भी नई बुकिंग शुरू कर सकते हैं।",
             "એપોઇન્ટમેન્ટ બુકીંગ પ્રક્રિયા રદ કરવામાં આવી છે. તમે કોઈપણ સ્વાસ્થ્ય સવાલ પૂછી શકો છો અથવા ગમે ત્યારે નવું બુકીંગ શરૂ કરી શકો છો.",
         )
-        return {"reply": reply, "language": lang, "intent": "book_appointment", "booking_step": None, "booked_code": None}
+        return {
+            "reply": reply,
+            "language": lang,
+            "intent": "book_appointment",
+            "booking_step": None,
+            "booking_state": None,
+            "booked_code": None,
+            "options": [],
+            "latest_appointment": _latest_appt_payload(patient_profile),
+        }
 
-    # If currently in an interactive booking wizard OR user triggered booking intent
+    # If user explicitly pivots away from booking (personal records or fresh greeting/help), reset gracefully instead of trapping
+    if booking_state and (_is_greeting_or_thanks(q) in ("greet", "help") or (booking_state.get("step") != "reason" and _is_personal_records_query(q))):
+        booking_state = None
+        _save_booking_state(request, None)
+
     if booking_state or (_is_booking_intent(q) and not _is_personal_records_query(q)):
         intent_name = "book_appointment"
         if not patient_profile:
-            request.session.pop(BOOKING_SESSION_KEY, None)
+            _save_booking_state(request, None)
             reply = _tr(
                 lang,
                 f"You are signed in as {user.role.role_name}. Appointment booking via AI is enabled for Patient accounts.",
                 f"आप {user.role.role_name} अकाउंट से लॉग इन हैं। AI द्वारा अपॉइंटमेंट बुकिंग केवल पेशेंट अकाउंट के लिए है।",
                 f"તમે {user.role.role_name} એકાઉન્ટથી લૉગ ઇન છો. AI દ્વારા એપોઇન્ટમેન્ટ બુકીંગ માત્ર પેશન્ટ એકાઉન્ટ માટે ઉપલબ્ધ છે.",
             )
-            return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": None, "booked_code": None}
+            return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": None, "booking_state": None, "booked_code": None, "options": []}
 
         if not docs:
-            request.session.pop(BOOKING_SESSION_KEY, None)
+            _save_booking_state(request, None)
             reply = _tr(
                 lang,
-                "No active doctors are available in the system right now. Please contact Reception Desk or check again shortly.",
-                "अभी सिस्टम में कोई सक्रिय डॉक्टर उपलब्ध नहीं है। कृपया रिसेप्शन डेस्क से संपर्क करें।",
-                "હાલમાં સિસ્ટમમાં કોઈ સક્રિય ડોક્ટર ઉપલબ્ધ નથી. કૃપા કરીને રિસેપ્શન ડેસ્કનો સંપર્ક કરો.",
+                "No doctors are registered and active yet in the hospital portal. Once the Hospital Admin invites & approves at least one doctor, I can immediately book your appointment and send it to the Receptionist!",
+                "अस्पताल पोर्टल में अभी कोई सक्रिय डॉक्टर पंजीकृत नहीं है। जैसे ही एडमिन कम से कम एक डॉक्टर को जोड़ेंगे, मैं तुरंत आपका अपॉइंटमेंट अनुरोध रिसेप्शनिस्ट को भेज सकूँगा!",
+                "હોસ્પિટલ પોર્ટલમાં હાલમાં કોઈ સક્રિય ડોક્ટર રજીસ્ટર નથી. હોસ્પિટલ એડમિન ઓછામાં ઓછા એક ડોક્ટર ઉમેરે એટલે તરત જ હું તમારી એપોઇન્ટમેન્ટ વિનંતી રિસેપ્શનિસ્ટને મોકલી શકીશ!",
             )
-            return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": None, "booked_code": None}
+            return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": None, "booking_state": None, "booked_code": None, "options": []}
 
         if not booking_state:
             booking_state = {
@@ -566,18 +783,26 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
                     lang,
                 )
                 booked_code = appt.appointment_code
-                request.session.pop(BOOKING_SESSION_KEY, None)
+                _save_booking_state(request, None)
                 d_str = req_d.strftime("%d %b %Y")
                 t_str = req_t.strftime("%I:%M %p")
                 reply = _tr(
                     lang,
-                    f"Appointment request {booked_code} submitted for {doc.user.full_name} ({doc.department.department_name}) on {d_str} at {t_str} ({appt.appointment_type}). Status: Pending Receptionist Confirmation. Once our Receptionist confirms it, you and the doctor will immediately receive a confirmation email plus 24-hour and 2-hour reminders!",
-                    f"आपका अपॉइंटमेंट अनुरोध {booked_code} डॉक्टर {doc.user.full_name} ({doc.department.department_name}) के साथ {d_str} को {t_str} ({appt.appointment_type}) के लिए भेज दिया गया है। स्थिति: रिसेप्शनिस्ट की पुष्टि (Pending)। जैसे ही रिसेप्शनिस्ट इसे कन्फर्म करेंगे, आपको और डॉक्टर को तुरंत कन्फर्मेशन ईमेल और 24 घंटे व 2 घंटे पहले रिमाइंडर ईमेल मिल जाएगा!",
-                    f"તમારી એપોઇન્ટમેન્ટ વિનંતી {booked_code} ડૉ. {doc.user.full_name} ({doc.department.department_name}) સાથે {d_str} ના રોજ {t_str} ({appt.appointment_type}) માટે મોકલી દેવામાં આવી છે. સ્થિતિ: રિસેપ્શનિસ્ટ કન્ફર્મેશન બાકી (Pending). રિસેપ્શનિસ્ટ કન્ફર્મ કરશે એટલે તરત જ તમને અને ડોક્ટરને કન્ફર્મેશન ઈમેલ તથા 24 કલાક અને 2 કલાક પહેલા રિમાઈન્ડર ઈમેલ મળી જશે!",
+                    f"Appointment request {booked_code} submitted for {doc.user.full_name} ({doc.department.department_name}) on {d_str} at {t_str} ({appt.appointment_type}). Your request has been sent to the Receptionist. Once Receptionist confirms, your appointment is finalized and you & your doctor will receive confirmation & 24h/2h reminder emails!",
+                    f"आपका अपॉइंटमेंट अनुरोध {booked_code} डॉक्टर {doc.user.full_name} ({doc.department.department_name}) के साथ {d_str} को {t_str} ({appt.appointment_type}) के लिए रिसेप्शनिस्ट के पास भेज दिया गया है। जैसे ही रिसेप्शनिस्ट पुष्टि करेंगे, अपॉइंटमेंट पक्का हो जाएगा और आपको व डॉक्टर को कन्फर्मेशन व 24 घंटे/2 घंटे रिमाइंडर ईमेल मिल जाएगा!",
+                    f"તમારી એપોઇન્ટમેન્ટ વિનંતી {booked_code} ડૉ. {doc.user.full_name} ({doc.department.department_name}) સાથે {d_str} ના રોજ {t_str} ({appt.appointment_type}) માટે રિસેપ્શનિસ્ટને મોકલી દેવામાં આવી છે. રિસેપ્શનિસ્ટ કન્ફર્મ કરશે એટલે તમારી એપોઇન્ટમેન્ટ ફાઈનલ બુક થઈ જશે અને તમને તથા ડોક્ટરને કન્ફર્મેશન અને 24 કલાક / 2 કલાક પહેલા રિમાઈન્ડર ઈમેલ મળી જશે!",
                 )
-                return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": "submitted", "booked_code": booked_code}
+                return {
+                    "reply": reply,
+                    "language": lang,
+                    "intent": intent_name,
+                    "booking_step": "submitted",
+                    "booking_state": None,
+                    "booked_code": booked_code,
+                    "options": [],
+                    "latest_appointment": _latest_appt_payload(patient_profile),
+                }
             else:
-                # Allow updating date/time/reason on the fly or prompt yes/cancel
                 maybe_d = _extract_date_from_text(text, today)
                 maybe_t = _extract_time_from_text(text)
                 if maybe_d and maybe_d >= today:
@@ -585,21 +810,28 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
                 if maybe_t:
                     booking_state["time"] = maybe_t.strftime("%H:%M")
                 if not maybe_d and not maybe_t:
+                    _save_booking_state(request, booking_state)
                     reply = _tr(
                         lang,
-                        "Please reply 'Yes' or 'Confirm' to submit this appointment request to the Receptionist, or say 'Cancel' to stop.",
-                        "कृपया इस अपॉइंटमेंट अनुरोध को रिसेप्शनिस्ट के पास भेजने के लिए 'हाँ' या 'Confirm' कहें, या रोकने के लिए 'Cancel' बोलें।",
-                        "કૃપા કરીને આ એપોઇન્ટમેન્ટ વિનંતી રિસેપ્શનિસ્ટને મોકલવા માટે 'હા' અથવા 'Confirm' કહો, અથવા બંધ કરવા માટે 'Cancel' બોલો.",
+                        "Please say 'Yes' or tap Confirm below to send this request to the Receptionist, or tap Cancel.",
+                        "कृपया रिसेप्शनिस्ट के पास अनुरोध भेजने के लिए 'हाँ' बोलें या नीचे Confirm दबाएं, या Cancel करें।",
+                        "કૃપા કરીને આ વિનંતી રિસેપ્શનિસ્ટને મોકલવા માટે 'હા' બોલો અથવા નીચે Confirm બટન દબાવો, અથવા Cancel કરો.",
                     )
-                    request.session[BOOKING_SESSION_KEY] = booking_state
-                    return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": "confirm", "booked_code": None}
+                    return {
+                        "reply": reply,
+                        "language": lang,
+                        "intent": intent_name,
+                        "booking_step": "confirm",
+                        "booking_state": booking_state,
+                        "booked_code": None,
+                        "options": _step_options(lang, "confirm", docs),
+                    }
 
-        # Extract any fields naturally from current utterance
+        # Parse doctor / date / time / type / reason from user input
         matched_doc = _match_doctor(text, docs)
         if matched_doc:
             booking_state["doctor_id"] = matched_doc.doctor_id
-        elif booking_state.get("step") == "doctor" and not booking_state.get("doctor_id"):
-            # Try department hint from symptoms
+        elif not booking_state.get("doctor_id"):
             hint_dept, _ = _match_health_rule(q)
             if hint_dept:
                 dept_doc = next((d for d in docs if hint_dept.lower() in d.department.department_name.lower()), None)
@@ -609,17 +841,25 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
         parsed_date = _extract_date_from_text(text, today)
         if parsed_date:
             if parsed_date < today:
-                request.session[BOOKING_SESSION_KEY] = booking_state
+                _save_booking_state(request, booking_state)
                 reply = _tr(
                     lang,
                     "Please choose today or an upcoming date (past dates cannot be booked).",
                     "कृपया आज या आने वाली कोई तारीख चुनें (पुरानी तारीख बुक नहीं हो सकती)।",
                     "કૃપા કરીને આજની કે આવનારી તારીખ પસંદ કરો (જૂની તારીખ બુક થઈ શકે નહીં).",
                 )
-                return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": "date", "booked_code": None}
+                return {
+                    "reply": reply,
+                    "language": lang,
+                    "intent": intent_name,
+                    "booking_step": "date",
+                    "booking_state": booking_state,
+                    "booked_code": None,
+                    "options": _step_options(lang, "date", docs),
+                }
             booking_state["date"] = parsed_date.strftime("%Y-%m-%d")
 
-        parsed_time = _extract_time_from_text(text)
+        parsed_time = _extract_time_from_text(text, allow_bare_hour=(booking_state.get("step") == "time"))
         if parsed_time:
             booking_state["time"] = parsed_time.strftime("%H:%M")
 
@@ -628,89 +868,125 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
         elif "in-person" in q or "hospital" in q or "clinic" in q:
             booking_state["appt_type"] = "In-Person"
 
-        # If currently asking for reason, capture user input cleanly (unless skip)
         if booking_state.get("step") == "reason":
             if any(k in q for k in ("skip", "normal", "general", "routine", "छोड़ें", "સામાન્ય", "સ્કિપ")):
                 booking_state["reason"] = "General Consultation"
             else:
                 booking_state["reason"] = text.strip()[:220]
         elif not booking_state.get("reason"):
-            r_txt, r_type, _ = _extract_reason_and_type(text, depts)
+            r_txt, r_type, _ = _extract_reason_and_type(text)
             if r_type:
                 booking_state["appt_type"] = r_type
-            if r_txt and not _is_booking_intent(q):
-                booking_state["reason"] = r_txt[:220]
-            elif r_txt and any(sep in q for sep in ("for ", "ke liye", "માટે")):
+            if r_txt and (not _is_booking_intent(q) or any(sep in q for sep in ("for ", "ke liye", "માટે"))):
                 booking_state["reason"] = r_txt[:220]
 
-        # Decide next step!
+        # Advance cleanly to next missing step
         if not booking_state.get("doctor_id"):
             booking_state["step"] = "doctor"
-            request.session[BOOKING_SESSION_KEY] = booking_state
+            _save_booking_state(request, booking_state)
             doc_lines = " | ".join(
                 f"{idx}. {d.user.full_name} ({d.department.department_name}, ₹{d.consultation_fee or 500})"
                 for idx, d in enumerate(docs[:6], 1)
             )
             reply = _tr(
                 lang,
-                f"Sure! Which doctor would you like to book? Reply with doctor's name or number: {doc_lines}",
-                f"ज़रूर! आप किस डॉक्टर से अपॉइंटमेंट लेना चाहते हैं? डॉक्टर का नाम या नंबर बोलें/लिखें: {doc_lines}",
-                f"ચોક્કસ! તમે કયા ડોક્ટર સાથે એપોઇન્ટમેન્ટ લેવા માંગો છો? ડોક્ટરનું નામ અથવા નંબર કહો/લખો: {doc_lines}",
+                f"Sure! Which doctor would you like to book? Say the doctor's name/number or tap below: {doc_lines}",
+                f"ज़रूर! आप किस डॉक्टर से अपॉइंटमेंट लेना चाहते हैं? नाम/नंबर बोलें या नीचे चुनें: {doc_lines}",
+                f"ચોક્કસ! તમે કયા ડોક્ટર સાથે એપોઇન્ટમેન્ટ લેવા માંગો છો? નામ કે નંબર બોલો અથવા નીચેથી પસંદ કરો: {doc_lines}",
             )
-            return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": "doctor", "booked_code": None}
+            return {
+                "reply": reply,
+                "language": lang,
+                "intent": intent_name,
+                "booking_step": "doctor",
+                "booking_state": booking_state,
+                "booked_code": None,
+                "options": _step_options(lang, "doctor", docs),
+            }
 
         chosen_doc = next((d for d in docs if d.doctor_id == booking_state["doctor_id"]), docs[0])
 
         if not booking_state.get("date"):
             booking_state["step"] = "date"
-            request.session[BOOKING_SESSION_KEY] = booking_state
+            _save_booking_state(request, booking_state)
             reply = _tr(
                 lang,
-                f"Great, selected {chosen_doc.user.full_name} ({chosen_doc.department.department_name}). Which date do you prefer? (e.g. 'Today', 'Tomorrow', or '20 Dec')",
-                f"बढ़िया, {chosen_doc.user.full_name} ({chosen_doc.department.department_name}) चुने गए। आप किस तारीख को आना चाहते हैं? (जैसे 'आज', 'कल' या '20 Dec')",
-                f"સરસ, ડૉ. {chosen_doc.user.full_name} ({chosen_doc.department.department_name}) પસંદ કર્યા. તમને કઈ તારીખ અનુકૂળ છે? (જેમ કે 'આજે', 'આવતીકાલે' અથવા '20 Dec')",
+                f"Selected {chosen_doc.user.full_name} ({chosen_doc.department.department_name}). Which date do you prefer? Say Today, Tomorrow, or tap an option below.",
+                f"{chosen_doc.user.full_name} ({chosen_doc.department.department_name}) चुने गए। किस तारीख को अपॉइंटमेंट चाहिए? 'आज', 'कल' बोलें या नीचे चुनें।",
+                f"ડૉ. {chosen_doc.user.full_name} ({chosen_doc.department.department_name}) પસંદ થયા. કઈ તારીખે આવવું છે? 'આજે', 'આવતીકાલે' બોલો અથવા નીચેથી પસંદ કરો.",
             )
-            return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": "date", "booked_code": None}
+            return {
+                "reply": reply,
+                "language": lang,
+                "intent": intent_name,
+                "booking_step": "date",
+                "booking_state": booking_state,
+                "booked_code": None,
+                "options": _step_options(lang, "date", docs),
+            }
 
         if not booking_state.get("time"):
             booking_state["step"] = "time"
-            request.session[BOOKING_SESSION_KEY] = booking_state
+            _save_booking_state(request, booking_state)
             avail = DoctorAvailability.objects.filter(doctor=chosen_doc, status="Available").first()
             opd_hint = f" (OPD: {avail.start_time.strftime('%I:%M %p')}-{avail.end_time.strftime('%I:%M %p')})" if avail else ""
             reply = _tr(
                 lang,
-                f"Got it ({booking_state['date']}). What time slot works best for you?{opd_hint} (e.g. '10:30 AM', 'Morning', or '04:00 PM')",
-                f"तारीख {booking_state['date']} सेट हो गई है। आप किस समय मिलना चाहते हैं?{opd_hint} (जैसे 'सुबह 10:30', 'दोपहर 2 बजे' या 'शाम 5 बजे')",
-                f"તારીખ {booking_state['date']} સેટ થઈ ગઈ છે. તમને કયો સમય અનુકૂળ છે?{opd_hint} (જેમ કે 'સવારે 10:30', 'બપોરે 2 વાગ્યે' અથવા 'સાંજે 5 વાગ્યે')",
+                f"Date set to {booking_state['date']}. What time slot works best?{opd_hint} Say e.g. '10:30 AM' or tap a slot below.",
+                f"तारीख {booking_state['date']} सेट हो गई है। कौन-सा समय सही रहेगा?{opd_hint} जैसे 'सुबह 10:30' बोलें या नीचे से चुनें।",
+                f"તારીખ {booking_state['date']} નક્કી થઈ ગઈ છે. તમને કયો સમય અનુકૂળ રહેશે?{opd_hint} જેમ કે 'સવારે 10:30' બોલો અથવા નીચેથી પસંદ કરો.",
             )
-            return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": "time", "booked_code": None}
+            return {
+                "reply": reply,
+                "language": lang,
+                "intent": intent_name,
+                "booking_step": "time",
+                "booking_state": booking_state,
+                "booked_code": None,
+                "options": _step_options(lang, "time", docs),
+            }
 
         if not booking_state.get("reason"):
             booking_state["step"] = "reason"
-            request.session[BOOKING_SESSION_KEY] = booking_state
+            _save_booking_state(request, booking_state)
             reply = _tr(
                 lang,
-                "Please share your symptoms or reason for visit (and say 'Online' if you want a video visit, or say 'Skip' for General Checkup).",
-                "कृपया अपनी समस्या या लक्षण बताएं (यदि ऑनलाइन वीडियो परामर्श चाहिए तो 'Online' बोलें, या 'Skip' कहें)।",
-                "કૃપા કરીને તમારા લક્ષણો અથવા મુલાકાતનું કારણ જણાવો (જો ઓનલાઈન કન્સલ્ટેશન જોઈએ તો 'Online' કહો, અથવા 'Skip' બોલો).",
+                "What symptoms or reason for visit should I note? (Say 'Online' for video call, or tap a quick option below.)",
+                "कृपया अपनी समस्या या आने का कारण बताएं (वीडियो कॉल के लिए 'Online' बोलें या नीचे से चुनें)।",
+                "કૃપા કરીને તમારા લક્ષણો કે મુલાકાતનું કારણ જણાવો (વિડીયો કન્સલ્ટેશન માટે 'Online' બોલો અથવા નીચેથી પસંદ કરો).",
             )
-            return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": "reason", "booked_code": None}
+            return {
+                "reply": reply,
+                "language": lang,
+                "intent": intent_name,
+                "booking_step": "reason",
+                "booking_state": booking_state,
+                "booked_code": None,
+                "options": _step_options(lang, "reason", docs),
+            }
 
-        # Everything gathered -> Confirmation prompt!
         booking_state["step"] = "confirm"
-        request.session[BOOKING_SESSION_KEY] = booking_state
+        _save_booking_state(request, booking_state)
         req_d = datetime.strptime(booking_state["date"], "%Y-%m-%d").date()
         req_t = datetime.strptime(booking_state["time"], "%H:%M").time()
         d_str, t_str = req_d.strftime("%d %b %Y"), req_t.strftime("%I:%M %p")
         reply = _tr(
             lang,
-            f"Please confirm your booking request: Doctor: {chosen_doc.user.full_name} ({chosen_doc.department.department_name}), Date: {d_str}, Time: {t_str}, Type: {booking_state['appt_type']}, Reason: {booking_state['reason']}. Note: Receptionist will finalize confirmation. Reply 'Yes' to send request!",
-            f"कृपया अपने अपॉइंटमेंट अनुरोध की पुष्टि करें: डॉक्टर: {chosen_doc.user.full_name} ({chosen_doc.department.department_name}), तारीख: {d_str}, समय: {t_str}, प्रकार: {booking_state['appt_type']}, कारण: {booking_state['reason']}। नोट: फाइनल पुष्टि रिसेप्शनिस्ट करेंगे। भेजने के लिए 'हाँ' या 'Confirm' कहें!",
-            f"કૃપા કરીને તમારી એપોઇન્ટમેન્ટ વિનંતી કન્ફર્મ કરો: ડોક્ટર: {chosen_doc.user.full_name} ({chosen_doc.department.department_name}), તારીખ: {d_str}, સમય: {t_str}, પ્રકાર: {booking_state['appt_type']}, કારણ: {booking_state['reason']}. નોંધ: ફાઈનલ કન્ફર્મેશન રિસેપ્શનિસ્ટ કરશે. વિનંતી મોકલવા 'હા' અથવા 'Confirm' કહો!",
+            f"Please confirm your booking request: Doctor: {chosen_doc.user.full_name} ({chosen_doc.department.department_name}), Date: {d_str}, Time: {t_str}, Type: {booking_state['appt_type']}, Reason: {booking_state['reason']}. Receptionist will finalize confirmation. Say 'Yes' or tap Confirm!",
+            f"कृपया अपने अपॉइंटमेंट अनुरोध की पुष्टि करें: डॉक्टर: {chosen_doc.user.full_name} ({chosen_doc.department.department_name}), तारीख: {d_str}, समय: {t_str}, प्रकार: {booking_state['appt_type']}, कारण: {booking_state['reason']}। फाइनल पुष्टि रिसेप्शनिस्ट करेंगे। 'हाँ' बोलें या नीचे Confirm दबाएं!",
+            f"કૃપા કરીને તમારી એપોઇન્ટમેન્ટ વિનંતી કન્ફર્મ કરો: ડોક્ટર: {chosen_doc.user.full_name} ({chosen_doc.department.department_name}), તારીખ: {d_str}, સમય: {t_str}, પ્રકાર: {booking_state['appt_type']}, કારણ: {booking_state['reason']}. ફાઈનલ કન્ફર્મેશન રિસેપ્શનિસ્ટ કરશે. 'હા' બોલો અથવા નીચે Confirm દબાવો!",
         )
-        return {"reply": reply, "language": lang, "intent": intent_name, "booking_step": "confirm", "booked_code": None}
+        return {
+            "reply": reply,
+            "language": lang,
+            "intent": intent_name,
+            "booking_step": "confirm",
+            "booking_state": booking_state,
+            "booked_code": None,
+            "options": _step_options(lang, "confirm", docs),
+        }
 
-    # --- Normal Q&A (Greetings, Personal Records, Health Advice, Doctors, Hospital Info, FAQs) ---
+    # --- Normal Q&A ---
     conv_type = _is_greeting_or_thanks(q)
     if conv_type == "greet":
         reply = _tr(
@@ -733,7 +1009,6 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
             f"नमस्ते {user.full_name}! मैं अंग्रेज़ी, हिन्दी और गुजराती में सहायता कर सकता हूँ: (1) डॉक्टर अपॉइंटमेंट बुक करना (रिसेप्शनिस्ट कन्फर्मेशन के साथ), (2) बुखार, खांसी, सिरदर्द, बीपी, शुगर आदि की सलाह, (3) अस्पताल के डॉक्टर व समय, (4) आपकी रिपोर्ट और दवाइयाँ देखना।",
             f"નમસ્તે {user.full_name}! હું અંગ્રેજી, હિન્દી અને ગુજરાતીમાં મદદ કરી શકું છું: (1) ડોક્ટર એપોઇન્ટમેન્ટ બુક કરવી (રિસેપ્શનિસ્ટ કન્ફર્મેશન સાથે), (2) તાવ, ઉધરસ, માથાનો દુખાવો, બીપી, શુગર અંગે સલાહ, (3) હોસ્પિટલના ડોક્ટર અને સમય, (4) તમારા રિપોર્ટ અને દવાઓ તપાસવી.",
         )
-
     elif _is_personal_records_query(q):
         intent_name = "fetch_report"
         if patient_profile:
@@ -742,6 +1017,12 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
             fu_qs = list(FollowUp.objects.filter(patient=patient_profile, status__in=["Upcoming", "Due"]).order_by("followup_date"))
             reps = list(HealthReport.objects.select_related("report_type").filter(patient=patient_profile).order_by("-report_date"))
 
+            header = _tr(
+                lang,
+                f"Care Summary for {user.full_name}:",
+                f"{user.full_name} का स्वास्थ्य सारांश:",
+                f"{user.full_name} નો સ્વાસ્થ્ય સારાંશ:",
+            )
             if appts:
                 la = appts[0]
                 ap_d = (la.appointment_date or la.requested_date).strftime("%d %b %Y")
@@ -758,7 +1039,6 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
                     "अभी कोई अपॉइंटमेंट बुक नहीं है (बुक करने के लिए 'अपॉइंटमेंट बुक करें' बोलें!)।",
                     "હજુ સુધી કોઈ એપોઇન્ટમેન્ટ બુક નથી (બુક કરવા માટે 'એપોઇન્ટમેન્ટ બુક કરો' બોલો!).",
                 )
-
             extra = []
             if visits and format_prescriptions_fn:
                 meds = ", ".join(format_prescriptions_fn(visits[0].treatment_notes)[:3])
@@ -770,12 +1050,7 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
                 ))
             if fu_qs:
                 fd = fu_qs[0].followup_date.strftime("%d %b %Y")
-                extra.append(_tr(
-                    lang,
-                    f"Next Follow-up: {fd}.",
-                    f"अगला फॉलो-अप: {fd}।",
-                    f"આગળનું ફોલો-અપ: {fd}.",
-                ))
+                extra.append(_tr(lang, f"Next Follow-up: {fd}.", f"अगला फॉलो-अप: {fd}।", f"આગળનું ફોલો-અપ: {fd}."))
             if reps:
                 extra.append(_tr(
                     lang,
@@ -783,21 +1058,9 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
                     f"मेडिकल रिपोर्ट: प्रोफ़ाइल में {len(reps)} PDF तैयार हैं (नवीनतम: {reps[0].report_title})।",
                     f"મેડિકલ રિપોર્ટ: પ્રોફાઈલમાં {len(reps)} PDF તૈયાર છે (તાજેતરનો: {reps[0].report_title}).",
                 ))
-            header = _tr(
-                lang,
-                f"Care Summary for {user.full_name}:",
-                f"{user.full_name} का स्वास्थ्य सारांश:",
-                f"{user.full_name} નો સ્વાસ્થ્ય સારાંશ:",
-            )
             reply = " ".join([header, ap_msg] + extra)
         else:
-            reply = _tr(
-                lang,
-                f"You are logged in as {user.full_name} ({user.role.role_name}). Open your dashboard to view records.",
-                f"आप {user.full_name} ({user.role.role_name}) के रूप में लॉग इन हैं।",
-                f"તમે {user.full_name} ({user.role.role_name}) તરીકે લૉગ ઇન છો.",
-            )
-
+            reply = _tr(lang, f"You are logged in as {user.full_name} ({user.role.role_name}).", f"आप {user.full_name} के रूप में लॉग इन हैं।", f"તમે {user.full_name} તરીકે લૉગ ઇન છો.")
     elif _match_health_rule(q)[0] is not None:
         intent_name = "general_health"
         rec_dept, answers = _match_health_rule(q)
@@ -819,7 +1082,6 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
                 f"ભલામણ કરેલ વિભાગ: {rec_dept}. ડોક્ટરની મુલાકાત માટે ગમે ત્યારે 'એપોઇન્ટમેન્ટ બુક કરો' બોલો.",
             )
         reply = f"{advice} {tail}"
-
     elif any(d.department_name.lower() in q for d in depts) or _match_doctor(text, docs):
         intent_name = "doctor_timings"
         matched_dept = next((d for d in depts if d.department_name.lower() in q), None)
@@ -845,7 +1107,6 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
                 f"{matched_dept.department_name} विभाग सक्रिय है। डॉक्टर जुड़ते ही यहाँ दिखाई देंगे।",
                 f"{matched_dept.department_name} વિભાગ સક્રિય છે. ડોક્ટર ઉમેરાતા જ અહીં દેખાશે.",
             )
-
     elif any(w in q for w in ("hospital", "department", "doctor", "specialist", "timing", "time", "hour", "emergency", "address", "contact", "phone", "service", "location", "fee", "fees", "ambulance",
                               "अस्पताल", "डॉक्टर", "विभाग", "समय", "फीस", "इमरजेंसी", "હોસ્પિટલ", "ડોક્ટર", "વિભાગ", "સમય", "ફી", "ઈમરજન્સી")):
         intent_name = "doctor_timings"
@@ -860,7 +1121,6 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
             f"{hosp_name} | ओपीडी समय: {hours} | इमरजेंसी: {emerg}। विभाग: {dept_list}। डॉक्टर: {doc_list}। बुक करने के लिए 'अपॉइंटमेंट बुक करें' बोलें!",
             f"{hosp_name} | ઓપીડી સમય: {hours} | ઈમરજન્સી: {emerg}. વિભાગો: {dept_list}. ડોક્ટર્સ: {doc_list}. બુક કરવા માટે 'એપોઇન્ટમેન્ટ બુક કરો' બોલો!",
         )
-
     else:
         matched_faq = None
         for faq in HospitalFAQ.objects.filter(status="Active"):
@@ -883,5 +1143,8 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
         "language": lang,
         "intent": intent_name,
         "booking_step": None,
+        "booking_state": request.session.get(BOOKING_SESSION_KEY),
         "booked_code": booked_code,
+        "options": [],
+        "latest_appointment": _latest_appt_payload(patient_profile),
     }

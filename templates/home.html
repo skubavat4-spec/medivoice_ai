@@ -739,6 +739,9 @@
                             Speak your health question, say 'Book appointment', or tap a quick topic below...
                         </div>
 
+                        <!-- Dynamic Interactive Step Buttons (Doctors, Dates, Slots, Confirm) -->
+                        <div class="d-flex flex-wrap justify-content-center gap-1 mb-2 d-none" id="voiceDynamicOptions"></div>
+
                         <div class="d-flex flex-wrap justify-content-center gap-1 mb-2" id="voiceQuickChips"></div>
 
                         <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
@@ -762,6 +765,9 @@
                                 <strong>MediVoice:</strong> Hello! Ask me any health question, check doctors &amp; reports, or say <strong>"Book appointment"</strong> in English, Hindi, or Gujarati.
                             </div>
                         </div>
+
+                        <!-- Dynamic Interactive Step Buttons (Doctors, Dates, Slots, Confirm) -->
+                        <div class="d-flex flex-wrap gap-1 mb-2 d-none" id="textDynamicOptions"></div>
 
                         <div class="d-flex flex-wrap gap-1 mb-2" id="textQuickChips"></div>
 
@@ -980,6 +986,9 @@ let isUserPaused = false;
 let isBotSpeaking = false;
 let selectedAssistantLang = "en";
 let lastBotReply = "";
+let activeBookingState = null;
+let currentTtsAudio = null;
+let apptPollTimer = null;
 
 const LANG_CONFIG = {
     en: {
@@ -1095,6 +1104,19 @@ function setAssistantLanguage(lang, skipAutoRestart) {
     }
 }
 
+function stopAllAudioOutput() {
+    if (currentTtsAudio) {
+        try {
+            currentTtsAudio.pause();
+            currentTtsAudio.currentTime = 0;
+        } catch (e) {}
+        currentTtsAudio = null;
+    }
+    if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+    }
+}
+
 function pickVoiceForLang(lang) {
     if (!("speechSynthesis" in window)) return null;
     const voices = window.speechSynthesis.getVoices() || [];
@@ -1102,14 +1124,13 @@ function pickVoiceForLang(lang) {
     return (
         voices.find(v => (v.lang || "").toLowerCase() === `${targetPrefix}-in`)
         || voices.find(v => (v.lang || "").toLowerCase().startsWith(targetPrefix))
-        || voices.find(v => (v.lang || "").toLowerCase().includes("en-in"))
         || null
     );
 }
 
-function speakTextReply(text, lang, onComplete) {
+function fallbackBrowserSpeak(text, lang, finishOnce) {
     if (!text || !("speechSynthesis" in window)) {
-        if (onComplete) onComplete();
+        finishOnce();
         return;
     }
     window.speechSynthesis.cancel();
@@ -1119,10 +1140,123 @@ function speakTextReply(text, lang, onComplete) {
     const matchedVoice = pickVoiceForLang(lang);
     if (matchedVoice) utterance.voice = matchedVoice;
     utterance.rate = 0.98;
-    utterance.onend = utterance.onerror = function () {
+    utterance.onend = utterance.onerror = finishOnce;
+    window.speechSynthesis.speak(utterance);
+}
+
+function speakTextReply(text, lang, onComplete) {
+    let completed = false;
+    const finishOnce = () => {
+        if (completed) return;
+        completed = true;
         if (onComplete) onComplete();
     };
-    window.speechSynthesis.speak(utterance);
+    if (!text) {
+        finishOnce();
+        return;
+    }
+    stopAllAudioOutput();
+
+    // Use native Neural MP3 TTS first so Gujarati, Hindi & Indian English sound clear on every OS/browser
+    const ttsUrl = `{% url 'assistant_tts' %}?lang=${encodeURIComponent(lang || 'en')}&text=${encodeURIComponent(text.slice(0, 750))}`;
+    try {
+        const audio = new Audio(ttsUrl);
+        currentTtsAudio = audio;
+        audio.onended = () => {
+            currentTtsAudio = null;
+            finishOnce();
+        };
+        audio.onerror = () => {
+            currentTtsAudio = null;
+            fallbackBrowserSpeak(text, lang, finishOnce);
+        };
+        const p = audio.play();
+        if (p && typeof p.catch === "function") {
+            p.catch(() => {
+                currentTtsAudio = null;
+                fallbackBrowserSpeak(text, lang, finishOnce);
+            });
+        }
+    } catch (e) {
+        fallbackBrowserSpeak(text, lang, finishOnce);
+    }
+}
+
+function renderDynamicStepOptions(options) {
+    const vBox = document.getElementById("voiceDynamicOptions");
+    const tBox = document.getElementById("textDynamicOptions");
+    const list = Array.isArray(options) ? options : [];
+
+    [ [vBox, true], [tBox, false] ].forEach(([box, isVoice]) => {
+        if (!box) return;
+        box.innerHTML = "";
+        if (!list.length) {
+            box.classList.add("d-none");
+            return;
+        }
+        box.classList.remove("d-none");
+        list.forEach(opt => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            const isConfirm = opt.value === "confirm";
+            const isCancel = opt.value === "cancel";
+            btn.className = isConfirm
+                ? "btn btn-sm btn-success rounded-pill py-1 px-3 fw-bold"
+                : (isCancel
+                    ? "btn btn-sm btn-outline-danger rounded-pill py-1 px-2 fw-semibold"
+                    : "btn btn-sm btn-outline-primary rounded-pill py-1 px-2 fw-semibold");
+            btn.style.fontSize = "11.5px";
+            btn.textContent = opt.label;
+            btn.onclick = () => {
+                if (isVoice) respondToVoiceInput(opt.value);
+                else quickAskBot(opt.value);
+            };
+            box.appendChild(btn);
+        });
+    });
+}
+
+function syncLatestAppointmentBanner(latest) {
+    const banner = document.getElementById("aiBookedBanner");
+    const txt = document.getElementById("aiBookedText");
+    if (!banner || !txt || !latest) return;
+
+    banner.classList.remove("d-none", "alert-info", "alert-warning", "alert-success", "alert-danger");
+    if (latest.status === "Confirmed") {
+        banner.classList.add("alert-success");
+        txt.textContent = `Confirmed by Receptionist! ${latest.code} • ${latest.doctor} (${latest.date} ${latest.time}) — Email & reminders active.`;
+        if (apptPollTimer) {
+            clearInterval(apptPollTimer);
+            apptPollTimer = null;
+        }
+    } else if (latest.status === "Pending") {
+        banner.classList.add("alert-warning");
+        txt.textContent = `Request ${latest.code} sent to Receptionist (${latest.doctor} • ${latest.date} ${latest.time}) — Waiting for confirmation.`;
+        if (!apptPollTimer) {
+            apptPollTimer = setInterval(fetchLatestAppointmentStatus, 12000);
+        }
+    } else if (latest.status === "Cancelled" || latest.status === "Rejected") {
+        banner.classList.add("alert-danger");
+        txt.textContent = `Appointment ${latest.code} is ${latest.status}.`;
+        if (apptPollTimer) {
+            clearInterval(apptPollTimer);
+            apptPollTimer = null;
+        }
+    } else {
+        banner.classList.add("alert-info");
+        txt.textContent = `${latest.code}: ${latest.status} (${latest.doctor} • ${latest.date}).`;
+    }
+}
+
+async function fetchLatestAppointmentStatus() {
+    try {
+        const resp = await fetch("{% url 'assistant_status' %}", { credentials: "same-origin" });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data.latest_appointment) {
+            syncLatestAppointmentBanner(data.latest_appointment);
+        }
+    } catch (e) {}
 }
 
 function getCsrfToken() {
@@ -1163,7 +1297,7 @@ function startVoiceAssistant() {
 function startTextAssistant() {
     isVoiceModeActive = false;
     stopLiveSpeechRecognition();
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    stopAllAudioOutput();
 
     document.getElementById('initialModeSelection').classList.add('d-none');
     document.getElementById('voiceActivePanel').classList.add('d-none');
@@ -1188,7 +1322,7 @@ function resetToStandby() {
     isVoiceModeActive = false;
     isUserPaused = false;
     stopLiveSpeechRecognition();
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    stopAllAudioOutput();
 
     document.getElementById('voiceActivePanel').classList.add('d-none');
     document.getElementById('textActivePanel').classList.add('d-none');
@@ -1298,7 +1432,7 @@ function toggleMicRecording() {
     if (isVoiceListening || !isUserPaused) {
         isUserPaused = true;
         stopLiveSpeechRecognition();
-        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        stopAllAudioOutput();
         document.getElementById('voiceListenStatus').innerHTML = '<i class="bi bi-pause-circle me-1"></i>Paused — click AI Robot or Resume';
         updatePauseResumeUI();
     } else {
@@ -1317,23 +1451,25 @@ async function queryAssistantBackend(text, channel) {
                 "Content-Type": "application/json",
                 "X-CSRFToken": getCsrfToken()
             },
-            body: JSON.stringify({ message: text, channel: channel, language: selectedAssistantLang })
+            body: JSON.stringify({
+                message: text,
+                channel: channel,
+                language: selectedAssistantLang,
+                booking_state: activeBookingState
+            })
         });
         const contentType = resp.headers.get("content-type") || "";
         if (!contentType.includes("application/json")) {
             return { reply: "Unable to reach MediVoice assistant (session refresh needed). Please reload the page.", language: selectedAssistantLang };
         }
         const data = await resp.json();
+        activeBookingState = data.booking_state || null;
+        renderDynamicStepOptions(data.options || []);
         if (data.language && LANG_CONFIG[data.language] && data.language !== selectedAssistantLang) {
             setAssistantLanguage(data.language, true);
         }
-        if (data.booked_code) {
-            const banner = document.getElementById("aiBookedBanner");
-            const txt = document.getElementById("aiBookedText");
-            if (banner && txt) {
-                txt.textContent = `Request ${data.booked_code} submitted (Pending Receptionist confirmation).`;
-                banner.classList.remove("d-none");
-            }
+        if (data.latest_appointment) {
+            syncLatestAppointmentBanner(data.latest_appointment);
         }
         lastBotReply = data.reply || "How can I assist you today?";
         return { reply: lastBotReply, language: data.language || selectedAssistantLang };
@@ -1355,18 +1491,14 @@ async function respondToVoiceInput(spokenText) {
     bubble.innerText = `"${res.reply}"`;
     transcriptDisplay.innerText = `MediVoice: "${res.reply}"`;
 
-    if ('speechSynthesis' in window) {
-        isBotSpeaking = true;
-        statusText.innerHTML = '<i class="bi bi-volume-up-fill me-1"></i>MediVoice Speaking...';
-        speakTextReply(res.reply, res.language, function () {
-            isBotSpeaking = false;
-            if (isVoiceModeActive && !isUserPaused) {
-                startLiveSpeechRecognition();
-            }
-        });
-    } else if (isVoiceModeActive && !isUserPaused) {
-        statusText.innerHTML = '<i class="bi bi-soundwave me-1"></i>Click AI Robot to speak again';
-    }
+    isBotSpeaking = true;
+    statusText.innerHTML = '<i class="bi bi-volume-up-fill me-1"></i>MediVoice Speaking...';
+    speakTextReply(res.reply, res.language, function () {
+        isBotSpeaking = false;
+        if (isVoiceModeActive && !isUserPaused) {
+            startLiveSpeechRecognition();
+        }
+    });
 }
 
 // 4. Handle Text Message Send
@@ -1405,6 +1537,7 @@ function quickAskBot(promptText) {
 
 document.addEventListener("DOMContentLoaded", () => {
     renderQuickChips();
+    fetchLatestAppointmentStatus();
     if ("speechSynthesis" in window) {
         window.speechSynthesis.getVoices();
     }

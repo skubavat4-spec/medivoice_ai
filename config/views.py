@@ -19,7 +19,7 @@ from appointments.models import Appointment, AppointmentStatusHistory
 from assistant.models import AssistantMessage, AssistantSession, IntentCategory
 from django.conf import settings
 from config.appointment_emails import process_due_appointment_reminders
-from config.assistant_engine import process_assistant_turn
+from config.assistant_engine import _latest_appt_payload, process_assistant_turn
 from config.lookups import ensure_core_lookups
 from config.otp_service import PURPOSE_LABELS, get_resend_cooldown_remaining, issue_otp, verify_otp
 from config.pdf_utils import generate_medical_pdf
@@ -1125,6 +1125,7 @@ def assistant_api(request):
         text,
         channel=channel,
         explicit_lang=explicit_lang,
+        client_booking_state=payload.get("booking_state"),
         format_prescriptions_fn=_format_prescription_lines,
     )
     reply = result["reply"]
@@ -1154,6 +1155,83 @@ def assistant_api(request):
         confidence_score=Decimal("0.9800"),
     )
     return JsonResponse(result)
+
+
+def _split_tts_chunks(text: str, max_len: int = 170):
+    clean = re.sub(r"[|•]+", ", ", (text or "").strip())
+    clean = re.sub(r"\s+", " ", clean).strip()
+    if not clean:
+        return []
+    parts = re.split(r"(?<=[.!?।])\s+", clean)
+    chunks = []
+    cur = ""
+    for part in parts:
+        if len(cur) + len(part) + 1 <= max_len:
+            cur = f"{cur} {part}".strip() if cur else part
+        else:
+            if cur:
+                chunks.append(cur)
+            if len(part) <= max_len:
+                cur = part
+            else:
+                words = part.split(" ")
+                cur = ""
+                for w in words:
+                    if len(cur) + len(w) + 1 <= max_len:
+                        cur = f"{cur} {w}".strip() if cur else w
+                    else:
+                        if cur:
+                            chunks.append(cur)
+                        cur = w[:max_len]
+    if cur:
+        chunks.append(cur)
+    return chunks[:8]
+
+
+def assistant_tts_view(request):
+    """Serve native Gujarati, Hindi, and English neural MP3 audio for clear Voice Assistant playback."""
+    import urllib.parse
+    import urllib.request
+
+    user = _get_logged_in_user(request)
+    if not user:
+        return HttpResponse(status=401)
+
+    text = (request.GET.get("text") or "").strip()
+    lang = (request.GET.get("lang") or "en").strip().lower()
+    tl_map = {"gu": "gu", "hi": "hi", "en": "en"}
+    tl = tl_map.get(lang, "en")
+    chunks = _split_tts_chunks(text)
+    if not chunks:
+        return HttpResponse(status=400)
+
+    audio_parts = []
+    for chunk in chunks:
+        q = urllib.parse.quote(chunk)
+        url = f"https://translate.google.com/translate_tts?ie=UTF-8&tl={tl}&client=tw-ob&q={q}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = resp.read()
+                if data:
+                    audio_parts.append(data)
+        except Exception:
+            return HttpResponse(status=503)
+
+    if not audio_parts:
+        return HttpResponse(status=503)
+    resp = HttpResponse(b"".join(audio_parts), content_type="audio/mpeg")
+    resp["Cache-Control"] = "no-store"
+    return resp
+
+
+def assistant_status_api(request):
+    """Return latest patient appointment status for live Voice/Chat AI status syncing."""
+    user = _get_logged_in_user(request)
+    if not user:
+        return JsonResponse({"latest_appointment": None}, status=401)
+    patient_profile = PatientProfile.objects.filter(user=user).first()
+    return JsonResponse({"latest_appointment": _latest_appt_payload(patient_profile)})
 
 
 def cron_appointment_reminders_view(request):
