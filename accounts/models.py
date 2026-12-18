@@ -36,7 +36,7 @@ class User(models.Model):
     )
 
     full_name = models.CharField(max_length=100)
-    email = models.CharField(max_length=150, unique=True)
+    email = models.CharField(max_length=150, db_index=True)
     phone = models.CharField(max_length=15, unique=True)
     password_hash = models.CharField(max_length=255)
 

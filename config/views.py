@@ -156,43 +156,72 @@ def login_view(request):
         return _redirect_by_role(request.session.get("app_user_role"))
 
     error = ""
+    account_choices = []
+    submitted_email = ""
+    submitted_password = ""
     if request.method == "POST":
-        email = (request.POST.get("email") or "").strip()
+        identifier = (request.POST.get("email") or "").strip()
         password = request.POST.get("password") or ""
+        selected_uid = (request.POST.get("selected_user_id") or "").strip()
+        submitted_email = identifier
+        submitted_password = password
 
-        app_user = User.objects.select_related("role").filter(email__iexact=email).first()
-        if not app_user:
-            error = "Account not found. Please register first before logging in."
-        elif not check_password(password, app_user.password_hash):
-            error = "Incorrect password. Please try again."
-        elif app_user.account_status == "Blocked":
-            error = "Account is Blocked. Please contact hospital administrator."
-        elif not app_user.email_verified:
-            if app_user.role.role_name == "Admin":
-                purpose = "admin_setup"
-            elif app_user.role.role_name == "Patient":
-                purpose = "register_verify"
-            else:
-                purpose = "staff_verify"
-            sent, _, mail_err = _start_otp_flow(request, app_user, purpose, next_step="login")
-            if not sent:
-                error = mail_err or "Failed to send verification OTP email."
-            else:
-                messages.info(request, f"Please verify your email with the 6-digit OTP sent to {app_user.email}.")
-                return redirect("verify_otp")
-        elif app_user.account_status != "Active":
-            if app_user.account_status == "Inactive" and app_user.email_verified and app_user.role.role_name in ("Doctor", "Receptionist"):
-                error = f"Your email is verified, and your {app_user.role.role_name} account is awaiting Hospital Admin approval. Once Admin approves, you can sign in."
-            else:
-                error = f"Account is {app_user.account_status}. Please contact hospital administrator."
+        if selected_uid.isdigit():
+            candidates = list(User.objects.select_related("role").filter(user_id=int(selected_uid)))
         else:
-            sent, _, mail_err = _start_otp_flow(request, app_user, "login_otp", next_step="dashboard")
-            if not sent:
-                error = mail_err or "Failed to send login OTP email."
-            else:
-                return redirect("verify_otp")
+            candidates = list(
+                User.objects.select_related("role")
+                .filter(Q(email__iexact=identifier) | Q(phone=identifier))
+                .order_by("user_id")
+            )
 
-    return render(request, "login.html", {"error": error})
+        if not candidates:
+            error = "Account not found. Please register first before logging in."
+        else:
+            pw_matches = [u for u in candidates if check_password(password, u.password_hash)]
+            if not pw_matches:
+                error = "Incorrect password. Please try again."
+            elif len(pw_matches) > 1 and not selected_uid:
+                account_choices = pw_matches
+            else:
+                app_user = pw_matches[0]
+                if app_user.account_status == "Blocked":
+                    error = "Account is Blocked. Please contact hospital administrator."
+                elif not app_user.email_verified:
+                    if app_user.role.role_name == "Admin":
+                        purpose = "admin_setup"
+                    elif app_user.role.role_name == "Patient":
+                        purpose = "register_verify"
+                    else:
+                        purpose = "staff_verify"
+                    sent, _, mail_err = _start_otp_flow(request, app_user, purpose, next_step="login")
+                    if not sent:
+                        error = mail_err or "Failed to send verification OTP email."
+                    else:
+                        messages.info(request, f"Please verify your email with the 6-digit OTP sent to {app_user.email}.")
+                        return redirect("verify_otp")
+                elif app_user.account_status != "Active":
+                    if app_user.account_status == "Inactive" and app_user.email_verified and app_user.role.role_name in ("Doctor", "Receptionist"):
+                        error = f"Your email is verified, and your {app_user.role.role_name} account is awaiting Hospital Admin approval. Once Admin approves, you can sign in."
+                    else:
+                        error = f"Account is {app_user.account_status}. Please contact hospital administrator."
+                else:
+                    sent, _, mail_err = _start_otp_flow(request, app_user, "login_otp", next_step="dashboard")
+                    if not sent:
+                        error = mail_err or "Failed to send login OTP email."
+                    else:
+                        return redirect("verify_otp")
+
+    return render(
+        request,
+        "login.html",
+        {
+            "error": error,
+            "account_choices": account_choices,
+            "submitted_email": submitted_email,
+            "submitted_password": submitted_password,
+        },
+    )
 
 
 def register_view(request):
@@ -219,8 +248,6 @@ def register_view(request):
 
             if not inv_email or not inv_code:
                 invite_error = "Please enter both your invited email address and the invitation code."
-            elif User.objects.filter(email__iexact=inv_email).exists():
-                invite_error = "This email is already registered. Please sign in on the Login page."
             else:
                 tok = (
                     PasswordResetToken.objects.filter(
@@ -251,7 +278,7 @@ def register_view(request):
                     parts = tok.purpose.split(":", 2)
                     inv_role = parts[1] if len(parts) >= 2 else "Doctor"
                     dept_id = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() and int(parts[2]) > 0 else None
-                    payload = {"role": inv_role, "email": inv_email}
+                    payload = {"role": inv_role, "email": inv_email, "inv_id": tok.reset_id}
                     if inv_role == "Doctor" and dept_id:
                         payload["dept_id"] = dept_id
                     signed_token = signing.dumps(payload, salt=STAFF_INVITE_SALT)
@@ -285,8 +312,6 @@ def register_view(request):
                 error = "Password must be at least 8 characters long."
             elif password != confirm_password:
                 error = "Passwords do not match."
-            elif User.objects.filter(email__iexact=email).exists():
-                error = "An account with this email already exists. Please login."
             elif User.objects.filter(phone=phone).exists():
                 error = "An account with this 10-digit phone number already exists."
             else:
@@ -335,12 +360,16 @@ def staff_register_view(request, token):
         invite_role = payload.get("role")
         invite_email = (payload.get("email") or "").strip().lower()
         dept_id = payload.get("dept_id")
+        inv_id = payload.get("inv_id")
         if invite_role not in ("Doctor", "Receptionist") or not invite_email:
             raise ValueError("Invalid payload")
     except Exception:
         return render(request, "staff_register.html", {"invalid_reason": "Invalid or Expired Staff Invite Link", "invite_role": "Staff"})
 
-    if User.objects.filter(email__iexact=invite_email).exists():
+    if inv_id:
+        if PasswordResetToken.objects.filter(reset_id=inv_id, is_used=True).exists():
+            return render(request, "staff_register.html", {"invalid_reason": "This invite link has already been used. Please sign in or request a new invite.", "invite_role": invite_role})
+    elif User.objects.filter(email__iexact=invite_email, role__role_name=invite_role).exists():
         return render(request, "staff_register.html", {"invalid_reason": "This invite link has already been used. Please login with your email.", "invite_role": invite_role})
 
     invite_dept = Department.objects.filter(department_id=dept_id).first() if invite_role == "Doctor" else None
@@ -517,9 +546,9 @@ def verify_otp_view(request):
                 if not ok:
                     error = msg
                 elif is_pre_reg_patient:
-                    if User.objects.filter(email__iexact=pending_reg["email"]).exists() or User.objects.filter(phone=pending_reg["phone"]).exists():
+                    if User.objects.filter(phone=pending_reg["phone"]).exists():
                         _clear_pending_otp(request)
-                        messages.error(request, "An account with this email or phone was already registered.")
+                        messages.error(request, "An account with this 10-digit phone number was already registered.")
                         return redirect("register")
                     reg_role = pending_reg.get("role", "Patient")
                     role_obj = get_object_or_404(Role, role_name=reg_role)
@@ -614,9 +643,9 @@ def verify_otp_view(request):
                         messages.success(request, f"Email verified! Your {reg_role} account is waiting for Hospital Admin 1-click approval before login.")
                     return redirect("login")
                 elif is_pre_reg_staff:
-                    if User.objects.filter(email__iexact=pending_staff["invite_email"]).exists() or User.objects.filter(phone=pending_staff["phone"]).exists():
+                    if User.objects.filter(phone=pending_staff["phone"]).exists():
                         _clear_pending_otp(request)
-                        messages.error(request, "This staff email or phone is already registered.")
+                        messages.error(request, "An account with this 10-digit phone number is already registered.")
                         return redirect("login")
                     invite_role = pending_staff["invite_role"]
                     role_obj = get_object_or_404(Role, role_name=invite_role)
@@ -741,26 +770,23 @@ def verify_otp_view(request):
                     return _redirect_by_role(target_user.role.role_name)
                 elif purpose == "change_email":
                     new_email = (token_obj.target_email or target_email or "").strip()
-                    if User.objects.filter(email__iexact=new_email).exclude(user_id=target_user.user_id).exists():
-                        error = "That email address is already registered to another account."
-                    else:
-                        old_email = target_user.email
-                        target_user.email = new_email
-                        target_user.email_verified = True
-                        target_user.save(update_fields=["email", "email_verified", "updated_at"])
-                        AuditLog.objects.create(
-                            user=target_user,
-                            action_type="EMAIL_CHANGED",
-                            entity_name="User",
-                            entity_id=target_user.user_id,
-                            description=f"Email updated from {old_email} to {new_email} via OTP",
-                            ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
-                        )
-                        _clear_pending_otp(request)
-                        messages.success(request, f"Email updated and verified to {new_email}!")
-                        if request.session.get("app_user_id") == target_user.user_id:
-                            return _redirect_by_role(target_user.role.role_name)
-                        return redirect("login")
+                    old_email = target_user.email
+                    target_user.email = new_email
+                    target_user.email_verified = True
+                    target_user.save(update_fields=["email", "email_verified", "updated_at"])
+                    AuditLog.objects.create(
+                        user=target_user,
+                        action_type="EMAIL_CHANGED",
+                        entity_name="User",
+                        entity_id=target_user.user_id,
+                        description=f"Email updated from {old_email} to {new_email} via OTP",
+                        ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
+                    )
+                    _clear_pending_otp(request)
+                    messages.success(request, f"Email updated and verified to {new_email}!")
+                    if request.session.get("app_user_id") == target_user.user_id:
+                        return _redirect_by_role(target_user.role.role_name)
+                    return redirect("login")
 
     cooldown_remaining = get_resend_cooldown_remaining(target_user, purpose, target_email=target_email)
     return render(
@@ -791,21 +817,34 @@ def forgot_password_view(request):
     ensure_core_lookups()
     error = ""
     email = ""
+    account_choices = []
     if request.method == "POST":
         email = (request.POST.get("email") or "").strip()
-        target_user = User.objects.filter(email__iexact=email).first()
-        if not target_user:
-            error = "No account found with that email address."
-        elif target_user.account_status == "Blocked":
-            error = "Account is Blocked. Please contact hospital administrator."
+        selected_uid = (request.POST.get("selected_user_id") or "").strip()
+        if selected_uid.isdigit():
+            matches = list(User.objects.select_related("role").filter(user_id=int(selected_uid)))
         else:
-            sent, _, mail_err = _start_otp_flow(request, target_user, "forgot_password", next_step="login")
-            if not sent:
-                error = mail_err or "Could not send password reset OTP email."
+            matches = list(
+                User.objects.select_related("role")
+                .filter(Q(email__iexact=email) | Q(phone=email))
+                .order_by("user_id")
+            )
+        if not matches:
+            error = "No account found with that email or phone number."
+        elif len(matches) > 1 and not selected_uid:
+            account_choices = matches
+        else:
+            target_user = matches[0]
+            if target_user.account_status == "Blocked":
+                error = "Account is Blocked. Please contact hospital administrator."
             else:
-                messages.info(request, f"A 6-digit password reset OTP has been sent to {target_user.email}.")
-                return redirect("verify_otp")
-    return render(request, "forgot_password.html", {"error": error, "email": email})
+                sent, _, mail_err = _start_otp_flow(request, target_user, "forgot_password", next_step="login")
+                if not sent:
+                    error = mail_err or "Could not send password reset OTP email."
+                else:
+                    messages.info(request, f"A 6-digit password reset OTP has been sent to {target_user.email}.")
+                    return redirect("verify_otp")
+    return render(request, "forgot_password.html", {"error": error, "email": email, "account_choices": account_choices})
 
 
 def request_change_email_view(request):
@@ -824,8 +863,6 @@ def request_change_email_view(request):
             messages.error(request, "Please enter a valid new email address.")
         elif new_email.lower() == cur_user.email.lower():
             messages.error(request, "New email must be different from your current email.")
-        elif User.objects.filter(email__iexact=new_email).exclude(user_id=cur_user.user_id).exists():
-            messages.error(request, "This email address is already registered to another user.")
         else:
             sent, _, mail_err = _start_otp_flow(request, cur_user, "change_email", recipient_email=new_email, next_step="dashboard")
             if not sent:

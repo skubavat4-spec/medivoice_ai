@@ -34,17 +34,12 @@ from security.models import AuditLog, PasswordResetToken, UserSession
 
 def _send_and_record_staff_invite(request, admin_user, inv_role, inv_email, inv_name="", dept_id_int=0):
     dept_obj = Department.objects.filter(department_id=dept_id_int).first() if (inv_role == "Doctor" and dept_id_int) else None
-    payload = {"role": inv_role, "email": inv_email}
-    if inv_role == "Doctor" and dept_id_int:
-        payload["dept_id"] = dept_id_int
-    token = signing.dumps(payload, salt="medivoice-staff-invite-v1")
-    invite_link = request.build_absolute_uri(reverse("root")) + f"?invite={token}"
     invite_code = "MV-" + "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
 
     PasswordResetToken.objects.filter(
         user__isnull=True, purpose__startswith="inv:", target_email__iexact=inv_email, is_used=False
     ).update(is_used=True)
-    PasswordResetToken.objects.create(
+    tok = PasswordResetToken.objects.create(
         user=None,
         token_hash=make_password(invite_code),
         purpose=f"inv:{inv_role}:{dept_id_int}",
@@ -55,6 +50,11 @@ def _send_and_record_staff_invite(request, admin_user, inv_role, inv_email, inv_
         expires_at=timezone.now() + timedelta(days=7),
         is_used=False,
     )
+    payload = {"role": inv_role, "email": inv_email, "inv_id": tok.reset_id}
+    if inv_role == "Doctor" and dept_id_int:
+        payload["dept_id"] = dept_id_int
+    token = signing.dumps(payload, salt="medivoice-staff-invite-v1")
+    invite_link = request.build_absolute_uri(reverse("root")) + f"?invite={token}"
 
     dept_line = f"Department: {dept_obj.department_name}\n" if dept_obj else ""
     dept_html = f"<p style='margin:4px 0;'><strong>Department:</strong> {escape(dept_obj.department_name)}</p>" if dept_obj else ""
@@ -178,8 +178,11 @@ def admin_dashboard(request):
                 fee = Decimal(request.POST.get("consultation_fee") or "500")
                 bio = request.POST.get("bio", "").strip()
 
-                if User.objects.filter(email__iexact=email).exists():
-                    messages.error(request, f"A user with email {email} already exists.")
+                if not re.fullmatch(r"\d{10}", phone):
+                    messages.error(request, "Doctor phone number must be exactly 10 digits.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=doctors")
+                if User.objects.filter(phone=phone).exists():
+                    messages.error(request, f"Phone number {phone} is already registered on another account.")
                     return redirect(f"{reverse('admin_dashboard')}?tab=doctors")
 
                 user = User.objects.create(
@@ -249,8 +252,11 @@ def admin_dashboard(request):
                 designation = request.POST.get("designation", "Front Desk Coordinator").strip()
                 joining_date = request.POST.get("joining_date") or str(date.today())
 
-                if User.objects.filter(email__iexact=email).exists():
-                    messages.error(request, f"A user with email {email} already exists.")
+                if not re.fullmatch(r"\d{10}", phone):
+                    messages.error(request, "Receptionist phone number must be exactly 10 digits.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=receptionists")
+                if User.objects.filter(phone=phone).exists():
+                    messages.error(request, f"Phone number {phone} is already registered on another account.")
                     return redirect(f"{reverse('admin_dashboard')}?tab=receptionists")
 
                 user = User.objects.create(
@@ -430,8 +436,6 @@ def admin_dashboard(request):
                 inv_dept = request.POST.get("department_id")
                 if inv_role not in ("Doctor", "Receptionist") or not inv_email or "@" not in inv_email:
                     messages.error(request, "Please enter a valid staff email address.")
-                elif User.objects.filter(email__iexact=inv_email).exists():
-                    messages.error(request, f"Email {inv_email} is already registered on MediVoice AI.")
                 else:
                     dept_id_int = int(inv_dept) if (inv_role == "Doctor" and inv_dept) else 0
                     email_sent, email_err, invite_code = _send_and_record_staff_invite(
