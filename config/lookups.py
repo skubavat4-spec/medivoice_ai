@@ -1,4 +1,8 @@
+import threading
+
 from django.contrib.auth.hashers import make_password
+from django.core.management import call_command
+from django.db import OperationalError, ProgrammingError, connection
 
 from accounts.models import Role, User
 from assistant.models import IntentCategory
@@ -8,16 +12,44 @@ from patientcare.models import HealthReportType
 ADMIN_DEFAULT_EMAIL = "pythonproject620@gmail.com"
 ADMIN_DEFAULT_PASSWORD = "MediVoice@2026"
 _LOOKUPS_BOOTSTRAPPED = False
+_MIGRATE_LOCK = threading.Lock()
+
+
+def _ensure_migrations_applied():
+    """Auto-run pending Django migrations on fresh cloud Postgres databases once."""
+    with _MIGRATE_LOCK:
+        try:
+            existing_tables = set(connection.introspection.table_names())
+            if {"roles", "users", "hospital_settings"}.issubset(existing_tables):
+                # Still ensure accounts 0004 (shared email) ran cleanly
+                with connection.cursor() as cur:
+                    cur.execute("SELECT 1 FROM django_migrations WHERE app='accounts' AND name='0004_alter_user_email'")
+                    if cur.fetchone():
+                        return
+        except Exception:
+            pass
+        call_command("migrate", interactive=False, verbosity=0)
 
 
 def ensure_core_lookups(force=False):
-    """Ensure core lookup rows and the single system Admin account exist (cached per worker)."""
+    """Ensure migrations, core lookup rows, and the single system Admin account exist (cached per worker)."""
     global _LOOKUPS_BOOTSTRAPPED
     if _LOOKUPS_BOOTSTRAPPED and not force:
         return
-    if not force and Role.objects.count() >= 4 and HospitalSetting.objects.exists() and User.objects.filter(role__role_name="Admin").exists():
-        _LOOKUPS_BOOTSTRAPPED = True
-        return
+    try:
+        ready = (
+            not force
+            and Role.objects.count() >= 4
+            and HospitalSetting.objects.exists()
+            and User.objects.filter(role__role_name="Admin").exists()
+        )
+        if ready:
+            _LOOKUPS_BOOTSTRAPPED = True
+            return
+    except (OperationalError, ProgrammingError):
+        pass
+
+    _ensure_migrations_applied()
     roles = [
         ("Admin", "Hospital system administrator"),
         ("Doctor", "Medical specialist and consulting physician"),

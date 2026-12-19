@@ -87,8 +87,34 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
 import shutil
+import dj_database_url
 
-if 'VERCEL' in os.environ:
+# Load simple KEY=VALUE pairs from local .env / .env.local BEFORE DB & Email configuration
+for _env_name in ('.env', '.env.local'):
+    _env_path = BASE_DIR / _env_name
+    if _env_path.exists():
+        for _line in _env_path.read_text(encoding='utf-8-sig').splitlines():
+            _line = _line.strip()
+            if _line and not _line.startswith('#') and '=' in _line:
+                _k, _v = _line.split('=', 1)
+                _k = _k.strip()
+                _v = _v.strip().strip('"').strip("'")
+                if _v and ('VERCEL' not in os.environ or not os.environ.get(_k)):
+                    os.environ[_k] = _v
+
+_db_url = (
+    os.environ.get('DATABASE_URL')
+    or os.environ.get('POSTGRES_URL')
+    or os.environ.get('POSTGRES_PRISMA_URL')
+    or ''
+).strip()
+
+if _db_url:
+    DATABASES = {
+        'default': dj_database_url.parse(_db_url, conn_max_age=300, ssl_require=True)
+    }
+    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+elif 'VERCEL' in os.environ:
     db_source = BASE_DIR / 'db.sqlite3'
     db_tmp = '/tmp/db.sqlite3'
     if os.path.exists(db_source) and not os.path.exists(db_tmp):
@@ -152,19 +178,6 @@ STATICFILES_DIRS = [
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedStaticFilesStorage'
 
-
-# Load simple KEY=VALUE pairs from local .env / .env.local if not already in environment
-for _env_name in ('.env', '.env.local'):
-    _env_path = BASE_DIR / _env_name
-    if _env_path.exists():
-        for _line in _env_path.read_text(encoding='utf-8-sig').splitlines():
-            _line = _line.strip()
-            if _line and not _line.startswith('#') and '=' in _line:
-                _k, _v = _line.split('=', 1)
-                _k = _k.strip()
-                _v = _v.strip().strip('"').strip("'")
-                if _v and ('VERCEL' not in os.environ or not os.environ.get(_k)):
-                    os.environ[_k] = _v
 
 # Email (Gmail SMTP via port 465 SSL — avoids port 587 drops on Windows ISPs/AV; console fallback when no password)
 EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
