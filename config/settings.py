@@ -110,17 +110,17 @@ _db_url = (
 ).strip()
 
 if _db_url:
-    if _db_url.startswith(('mysql://', 'mysql2://', 'mysql+pymysql://')):
+    if _db_url.startswith(('mysql://', 'mysql2://', 'tidb://')):
         import pymysql
         pymysql.install_as_MySQLdb()
-        _clean_mysql_url = _db_url.replace('mysql+pymysql://', 'mysql://', 1).replace('mysql2://', 'mysql://', 1)
+        _clean_url = 'mysql://' + _db_url.split('://', 1)[1]
         DATABASES = {
-            'default': dj_database_url.parse(_clean_mysql_url, conn_max_age=300)
+            'default': dj_database_url.parse(_clean_url, conn_max_age=300)
         }
-        _opts = DATABASES['default'].setdefault('OPTIONS', {})
-        _opts.pop('sslmode', None)
-        _opts['charset'] = 'utf8mb4'
-        _opts.setdefault('ssl', {})
+        DATABASES['default']['OPTIONS'] = {
+            'ssl': {'ssl_mode': 'VERIFY_IDENTITY'},
+            'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
+        }
     else:
         DATABASES = {
             'default': dj_database_url.parse(_db_url, conn_max_age=300, ssl_require=True)
