@@ -110,10 +110,22 @@ _db_url = (
 ).strip()
 
 if _db_url:
-    DATABASES = {
-        'default': dj_database_url.parse(_db_url, conn_max_age=300, ssl_require=True)
-    }
-    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+    if _db_url.startswith(('mysql://', 'mysql2://', 'mysql+pymysql://')):
+        import pymysql
+        pymysql.install_as_MySQLdb()
+        _clean_mysql_url = _db_url.replace('mysql+pymysql://', 'mysql://', 1).replace('mysql2://', 'mysql://', 1)
+        DATABASES = {
+            'default': dj_database_url.parse(_clean_mysql_url, conn_max_age=300)
+        }
+        _opts = DATABASES['default'].setdefault('OPTIONS', {})
+        _opts.pop('sslmode', None)
+        _opts['charset'] = 'utf8mb4'
+        _opts.setdefault('ssl', {})
+    else:
+        DATABASES = {
+            'default': dj_database_url.parse(_db_url, conn_max_age=300, ssl_require=True)
+        }
+        DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
 elif 'VERCEL' in os.environ:
     db_source = BASE_DIR / 'db.sqlite3'
     db_tmp = '/tmp/db.sqlite3'
