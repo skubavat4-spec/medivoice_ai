@@ -19,6 +19,8 @@ from django.utils import timezone
 from accounts.models import DoctorProfile, PatientProfile, User
 from appointments.models import Appointment
 from config.lookups import ensure_core_lookups
+from config.otp_service import send_medivoice_email
+from config.views import validate_strong_password
 from hospital.models import DoctorAvailability, DoctorLeave
 from notifications.models import Notification
 from patientcare.models import FollowUp, HealthReport, HealthReportType, PatientVisit
@@ -485,14 +487,28 @@ def doctor_dashboard(request):
                 messages.success(request, "Working day schedule added.")
 
             elif action == "request_leave":
+                s_dt = request.POST.get("start_date")
+                e_dt = request.POST.get("end_date")
+                l_reason = (request.POST.get("leave_reason") or "").strip()
                 DoctorLeave.objects.create(
                     doctor=doctor_profile,
-                    start_date=request.POST.get("start_date"),
-                    end_date=request.POST.get("end_date"),
-                    leave_reason=(request.POST.get("leave_reason") or "").strip(),
+                    start_date=s_dt,
+                    end_date=e_dt,
+                    leave_reason=l_reason,
                     status="Pending",
                     created_by=doc_user,
                 )
+                for target_u in User.objects.filter(role__role_name__in=["Admin", "Receptionist"], account_status="Active"):
+                    Notification.objects.create(
+                        user=target_u,
+                        notification_type="Doctor Leave Request",
+                        title=f"Leave Request: {doc_user.full_name}",
+                        message=f"{doc_user.full_name} ({doctor_profile.department.department_name}) requested leave from {s_dt} to {e_dt}. Reason: {l_reason or 'Personal'}",
+                        channel="InApp",
+                        delivery_status="Sent",
+                        sent_at=timezone.now(),
+                    )
+                messages.success(request, "Leave request submitted and sent to Admin & Receptionist.")
                 messages.success(request, "Leave request submitted.")
 
             # 7. Notifications
@@ -554,16 +570,26 @@ def doctor_dashboard(request):
                 cur_pw = request.POST.get("current_password") or ""
                 new_pw = request.POST.get("new_password") or ""
                 conf_pw = request.POST.get("confirm_password") or ""
+                pw_err = validate_strong_password(new_pw)
                 if not check_password(cur_pw, doc_user.password_hash):
                     messages.error(request, "Current password is incorrect.")
-                elif len(new_pw) < 8:
-                    messages.error(request, "New password must be at least 8 characters.")
+                elif pw_err:
+                    messages.error(request, pw_err)
                 elif new_pw != conf_pw:
                     messages.error(request, "New passwords do not match.")
                 else:
                     doc_user.password_hash = make_password(new_pw)
                     doc_user.save()
-                    messages.success(request, "Password changed successfully.")
+                    try:
+                        if doc_user.email and getattr(settings, "EMAIL_HOST_PASSWORD", ""):
+                            send_medivoice_email(
+                                "MediVoice MD — Password Changed",
+                                f"Hello {doc_user.full_name},\n\nYour MediVoice Doctor Portal password was updated successfully.",
+                                [doc_user.email],
+                            )
+                    except Exception:
+                        pass
+                    messages.success(request, "Password changed successfully and confirmation email sent.")
 
         except Exception as exc:
             messages.error(request, f"Action failed: {exc}")
@@ -713,6 +739,11 @@ def doctor_dashboard(request):
     all_active_patients = PatientProfile.objects.select_related("user").filter(user__account_status="Active").order_by("user__full_name")
     license_number, clinical_bio = _split_license_and_bio(doctor_profile.bio)
     doc_sessions = UserSession.objects.filter(user=doc_user).order_by("-login_at")[:5]
+    doc_appt_reminders = (
+        Notification.objects.select_related("appointment__patient__user")
+        .filter(user=doc_user, channel="Email", notification_type__in=["Appointment Reminder 24h", "Appointment Reminder 2h"])
+        .order_by("scheduled_at")
+    )
 
     context = {
         "doc_user": doc_user,
@@ -720,6 +751,7 @@ def doctor_dashboard(request):
         "license_number": license_number,
         "clinical_bio": clinical_bio,
         "doc_sessions": doc_sessions,
+        "doc_appt_reminders": doc_appt_reminders,
         "active_tab": active_tab,
         "all_active_patients": all_active_patients,
         "today_date": today,

@@ -201,11 +201,12 @@
                                             <label for="id_password" class="form-label small fw-bold text-dark mb-1">Create Password</label>
                                             <div class="input-group input-group-custom">
                                                 <span class="input-group-text border-end-0"><i class="bi bi-lock"></i></span>
-                                                <input type="password" id="id_password" name="password" minlength="8" class="form-control border-start-0 border-end-0" placeholder="Min. 8 characters" required>
+                                                <input type="password" id="id_password" name="password" minlength="8" class="form-control border-start-0 border-end-0" placeholder="Strong password (8+ chars)" required>
                                                 <button type="button" class="input-group-text border-start-0" onclick="togglePasswordVisibility('id_password', this)" style="cursor:pointer;">
                                                     <i class="bi bi-eye"></i>
                                                 </button>
                                             </div>
+                                            <small class="text-muted" style="font-size:0.72rem;">Use 8+ chars with Uppercase, Lowercase, Number &amp; Special char (@#$!)</small>
                                         </div>
 
                                         <div class="col-md-6">
@@ -318,6 +319,11 @@ function validateRegisterForm() {
     }
     if (dob && (dob > todayIso || parseInt(dob.slice(0, 4), 10) > new Date().getFullYear() || dob < '1900-01-01')) {
         alertBox.textContent = 'Date of Birth cannot be a future year or date.';
+        alertBox.classList.remove('d-none');
+        return false;
+    }
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/.test(pwd)) {
+        alertBox.textContent = 'Strong Password required: min 8 chars with uppercase, lowercase, number, and special character.';
         alertBox.classList.remove('d-none');
         return false;
     }

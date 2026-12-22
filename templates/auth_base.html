@@ -76,6 +76,13 @@
             font-size: 0.82rem;
             color: #64748b;
         }
+        /* Hide browser native duplicate password eye icon (Edge/Chrome) */
+        input[type="password"]::-ms-reveal,
+        input[type="password"]::-ms-clear,
+        input::-ms-reveal,
+        input::-ms-clear {
+            display: none !important;
+        }
     </style>
 </head>
 <body>

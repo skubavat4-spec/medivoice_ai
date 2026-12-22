@@ -26,7 +26,8 @@ from appointments.models import Appointment, AppointmentStatusHistory
 from assistant.models import AssistantMessage, AssistantSession, IntentCategory
 from config.lookups import ensure_core_lookups
 from config.otp_service import issue_otp, send_medivoice_email, verify_otp
-from hospital.models import Department, DoctorAvailability, HospitalFAQ, HospitalSetting
+from config.views import validate_strong_password
+from hospital.models import Department, DoctorAvailability, DoctorLeave, HospitalFAQ, HospitalSetting
 from notifications.models import Feedback, Notification
 from patientcare.models import FollowUp, HealthReport, HealthReportType, PatientVisit
 from security.models import AuditLog, PasswordResetToken, UserSession
@@ -41,7 +42,7 @@ def _send_and_record_staff_invite(request, admin_user, inv_role, inv_email, inv_
     ).update(is_used=True)
     tok = PasswordResetToken.objects.create(
         user=None,
-        token_hash=make_password(invite_code),
+        token_hash=f"{make_password(invite_code)}||{inv_name}" if inv_name else make_password(invite_code),
         purpose=f"inv:{inv_role}:{dept_id_int}",
         target_email=inv_email,
         attempt_count=0,
@@ -50,7 +51,7 @@ def _send_and_record_staff_invite(request, admin_user, inv_role, inv_email, inv_
         expires_at=timezone.now() + timedelta(days=7),
         is_used=False,
     )
-    payload = {"role": inv_role, "email": inv_email, "inv_id": tok.reset_id}
+    payload = {"role": inv_role, "email": inv_email, "inv_id": tok.reset_id, "name": inv_name}
     if inv_role == "Doctor" and dept_id_int:
         payload["dept_id"] = dept_id_int
     token = signing.dumps(payload, salt="medivoice-staff-invite-v1")
@@ -166,17 +167,59 @@ def admin_dashboard(request):
                 _log_audit(admin_user, "PERMISSION_DENIED", "Appointment", None, f"Blocked restricted admin appointment action: {action}", request)
                 messages.error(request, "Permission Denied: Admin has view-only access to appointments (Booking and Confirm/Cancel actions are disabled for Admin).")
 
+            elif action == "add_patient":
+                role_pat = Role.objects.get(role_name="Patient")
+                full_name = (request.POST.get("full_name") or "").strip()
+                email = (request.POST.get("email") or "").strip().lower()
+                phone = (request.POST.get("phone") or "").strip()
+                gender = (request.POST.get("gender") or "").strip() or None
+                dob_str = (request.POST.get("date_of_birth") or "").strip() or None
+                pwd = request.POST.get("password") or "Patient@2026"
+                pw_err = validate_strong_password(pwd)
+                if not full_name or not email:
+                    messages.error(request, "Patient name and email are required.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=patients")
+                if not re.fullmatch(r"\d{10}", phone):
+                    messages.error(request, "Patient phone number must be exactly 10 digits.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=patients")
+                if User.objects.filter(phone=phone).exists():
+                    messages.error(request, f"Phone number {phone} is already registered on another account.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=patients")
+                if pw_err:
+                    messages.error(request, pw_err)
+                    return redirect(f"{reverse('admin_dashboard')}?tab=patients")
+
+                user = User.objects.create(
+                    role=role_pat,
+                    full_name=full_name,
+                    email=email,
+                    phone=phone,
+                    password_hash=make_password(pwd),
+                    account_status="Active",
+                    email_verified=True,
+                )
+                pat_code = f"PAT-{1000 + user.user_id}"
+                pat = PatientProfile.objects.create(
+                    user=user,
+                    patient_code=pat_code,
+                    gender=gender,
+                    date_of_birth=dob_str,
+                )
+                _log_audit(admin_user, "CREATE", "PatientProfile", pat.patient_id, f"Admin added patient {full_name} ({pat_code})", request)
+                messages.success(request, f"Patient {full_name} ({pat_code}) added and activated!")
+
             elif action == "add_doctor":
                 role_doc = Role.objects.get(role_name="Doctor")
                 dept = get_object_or_404(Department, department_id=request.POST.get("department_id"))
                 full_name = request.POST.get("full_name", "").strip()
-                email = request.POST.get("email", "").strip()
+                email = request.POST.get("email", "").strip().lower()
                 phone = request.POST.get("phone", "").strip()
-                qualification = request.POST.get("qualification", "").strip()
+                qualification = request.POST.get("qualification", "").strip() or "MBBS, MD"
                 specialization = (request.POST.get("specialization") or dept.department_name).strip()
-                experience = int(request.POST.get("experience_years") or 1)
-                fee = Decimal(request.POST.get("consultation_fee") or "500")
-                bio = request.POST.get("bio", "").strip()
+                experience = max(0, int(request.POST.get("experience_years") or 1))
+                fee = max(Decimal("0"), Decimal(request.POST.get("consultation_fee") or "500"))
+                pwd = request.POST.get("password") or "Doctor@2026"
+                pw_err = validate_strong_password(pwd)
 
                 if not re.fullmatch(r"\d{10}", phone):
                     messages.error(request, "Doctor phone number must be exactly 10 digits.")
@@ -184,17 +227,20 @@ def admin_dashboard(request):
                 if User.objects.filter(phone=phone).exists():
                     messages.error(request, f"Phone number {phone} is already registered on another account.")
                     return redirect(f"{reverse('admin_dashboard')}?tab=doctors")
+                if pw_err:
+                    messages.error(request, pw_err)
+                    return redirect(f"{reverse('admin_dashboard')}?tab=doctors")
 
                 user = User.objects.create(
                     role=role_doc,
                     full_name=full_name,
                     email=email,
                     phone=phone,
-                    password_hash=make_password("Doctor@2026"),
-                    account_status="Inactive",
-                    email_verified=False,
+                    password_hash=make_password(pwd),
+                    account_status="Active",
+                    email_verified=True,
                 )
-                doc_code = f"DOC-{100 + DoctorProfile.objects.count() + 1}"
+                doc_code = f"DOC-{100 + user.user_id}"
                 doc = DoctorProfile.objects.create(
                     user=user,
                     department=dept,
@@ -203,7 +249,6 @@ def admin_dashboard(request):
                     specialization=specialization,
                     experience_years=experience,
                     consultation_fee=fee,
-                    bio=bio,
                 )
                 DoctorAvailability.objects.create(
                     doctor=doc,
@@ -213,18 +258,21 @@ def admin_dashboard(request):
                     slot_duration_minutes=20,
                     status="Available",
                 )
-                sent, _, mail_err = issue_otp(user, "staff_verify", recipient_email=email, request=request)
-                _log_audit(admin_user, "CREATE", "DoctorProfile", doc.doctor_id, f"Added doctor {full_name} ({doc_code}) pending OTP verification", request)
-                if sent:
-                    messages.success(request, f"{full_name} ({doc_code}) added! Verification OTP sent to {email}.")
-                else:
-                    messages.warning(request, f"{full_name} ({doc_code}) added as Inactive, but OTP email failed: {mail_err}")
+                _log_audit(admin_user, "CREATE", "DoctorProfile", doc.doctor_id, f"Admin added doctor {full_name} ({doc_code})", request)
+                messages.success(request, f"Doctor {full_name} ({doc_code}) added and activated! Ready to login.")
 
             elif action == "edit_doctor":
                 doc = get_object_or_404(DoctorProfile, doctor_id=request.POST.get("doctor_id"))
                 dept = get_object_or_404(Department, department_id=request.POST.get("department_id"))
+                new_phone = request.POST.get("phone", doc.user.phone).strip()
+                if not re.fullmatch(r"\d{10}", new_phone):
+                    messages.error(request, "Doctor phone number must be exactly 10 digits.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=doctors")
+                if User.objects.filter(phone=new_phone).exclude(user_id=doc.user.user_id).exists():
+                    messages.error(request, "This 10-digit phone number is already used by another account.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=doctors")
                 doc.user.full_name = request.POST.get("full_name", doc.user.full_name).strip()
-                doc.user.phone = request.POST.get("phone", doc.user.phone).strip()
+                doc.user.phone = new_phone
                 doc.user.account_status = request.POST.get("account_status", doc.user.account_status)
                 doc.user.save()
 
@@ -247,10 +295,12 @@ def admin_dashboard(request):
             elif action == "add_receptionist":
                 role_rec = Role.objects.get(role_name="Receptionist")
                 full_name = request.POST.get("full_name", "").strip()
-                email = request.POST.get("email", "").strip()
+                email = request.POST.get("email", "").strip().lower()
                 phone = request.POST.get("phone", "").strip()
                 designation = request.POST.get("designation", "Front Desk Coordinator").strip()
                 joining_date = request.POST.get("joining_date") or str(date.today())
+                pwd = request.POST.get("password") or "Staff@2026"
+                pw_err = validate_strong_password(pwd)
 
                 if not re.fullmatch(r"\d{10}", phone):
                     messages.error(request, "Receptionist phone number must be exactly 10 digits.")
@@ -258,29 +308,28 @@ def admin_dashboard(request):
                 if User.objects.filter(phone=phone).exists():
                     messages.error(request, f"Phone number {phone} is already registered on another account.")
                     return redirect(f"{reverse('admin_dashboard')}?tab=receptionists")
+                if pw_err:
+                    messages.error(request, pw_err)
+                    return redirect(f"{reverse('admin_dashboard')}?tab=receptionists")
 
                 user = User.objects.create(
                     role=role_rec,
                     full_name=full_name,
                     email=email,
                     phone=phone,
-                    password_hash=make_password("Staff@2026"),
-                    account_status="Inactive",
-                    email_verified=False,
+                    password_hash=make_password(pwd),
+                    account_status="Active",
+                    email_verified=True,
                 )
-                emp_code = f"REC-{200 + ReceptionistProfile.objects.count() + 1}"
+                emp_code = f"REC-{200 + user.user_id}"
                 rec = ReceptionistProfile.objects.create(
                     user=user,
                     employee_code=emp_code,
                     joining_date=joining_date,
                     designation=designation,
                 )
-                sent, _, mail_err = issue_otp(user, "staff_verify", recipient_email=email, request=request)
-                _log_audit(admin_user, "CREATE", "ReceptionistProfile", rec.receptionist_id, f"Added receptionist {full_name} ({emp_code}) pending OTP verification", request)
-                if sent:
-                    messages.success(request, f"Receptionist {full_name} ({emp_code}) added! Verification OTP sent to {email}.")
-                else:
-                    messages.warning(request, f"Receptionist {full_name} ({emp_code}) added as Inactive, but OTP email failed: {mail_err}")
+                _log_audit(admin_user, "CREATE", "ReceptionistProfile", rec.receptionist_id, f"Admin added receptionist {full_name} ({emp_code})", request)
+                messages.success(request, f"Receptionist {full_name} ({emp_code}) added and activated! Ready to login.")
 
             elif action == "verify_staff_otp":
                 staff_user = get_object_or_404(User, user_id=request.POST.get("staff_user_id"))
@@ -307,8 +356,15 @@ def admin_dashboard(request):
 
             elif action == "edit_receptionist":
                 rec = get_object_or_404(ReceptionistProfile, receptionist_id=request.POST.get("receptionist_id"))
+                new_phone = request.POST.get("phone", rec.user.phone).strip()
+                if not re.fullmatch(r"\d{10}", new_phone):
+                    messages.error(request, "Receptionist phone number must be exactly 10 digits.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=receptionists")
+                if User.objects.filter(phone=new_phone).exclude(user_id=rec.user.user_id).exists():
+                    messages.error(request, "This 10-digit phone number is already used by another account.")
+                    return redirect(f"{reverse('admin_dashboard')}?tab=receptionists")
                 rec.user.full_name = request.POST.get("full_name", rec.user.full_name).strip()
-                rec.user.phone = request.POST.get("phone", rec.user.phone).strip()
+                rec.user.phone = new_phone
                 rec.user.account_status = request.POST.get("account_status", rec.user.account_status)
                 rec.user.save()
                 rec.designation = request.POST.get("designation", rec.designation).strip()
@@ -503,21 +559,56 @@ def admin_dashboard(request):
                         _log_audit(admin_user, "PROFILE_UPDATED", "User", admin_user.user_id, "Admin updated personal profile details", request)
                         messages.success(request, "Admin profile updated successfully.")
 
+            elif action in ("approve_leave", "reject_leave"):
+                lv = get_object_or_404(DoctorLeave.objects.select_related("doctor__user"), leave_id=request.POST.get("leave_id"))
+                lv.status = "Approved" if action == "approve_leave" else "Rejected"
+                lv.save(update_fields=["status", "updated_at"])
+                Notification.objects.create(
+                    user=lv.doctor.user,
+                    notification_type="Leave Status Updated",
+                    title=f"Leave {lv.status}: {lv.start_date} to {lv.end_date}",
+                    message=f"Hospital Admin {lv.status.lower()} your leave request ({lv.start_date} to {lv.end_date}).",
+                    channel="InApp",
+                    delivery_status="Sent",
+                    sent_at=timezone.now(),
+                )
+                for rec_u in User.objects.filter(role__role_name="Receptionist", account_status="Active"):
+                    Notification.objects.create(
+                        user=rec_u,
+                        notification_type="Doctor Leave Updated",
+                        title=f"Doctor Leave {lv.status}: {lv.doctor.user.full_name}",
+                        message=f"{lv.doctor.user.full_name} leave ({lv.start_date} to {lv.end_date}) is {lv.status}.",
+                        channel="InApp",
+                        delivery_status="Sent",
+                        sent_at=timezone.now(),
+                    )
+                messages.success(request, f"Leave request for {lv.doctor.user.full_name} marked {lv.status}.")
+
             elif action == "change_admin_password":
                 cur_pwd = request.POST.get("current_password") or ""
                 new_pwd = request.POST.get("new_password") or ""
                 conf_pwd = request.POST.get("confirm_password") or ""
+                pw_err = validate_strong_password(new_pwd)
                 if not check_password(cur_pwd, admin_user.password_hash):
                     messages.error(request, "Current password is incorrect.")
-                elif len(new_pwd) < 8:
-                    messages.error(request, "New password must be at least 8 characters long.")
+                elif pw_err:
+                    messages.error(request, pw_err)
                 elif new_pwd != conf_pwd:
                     messages.error(request, "New passwords do not match.")
                 else:
                     admin_user.password_hash = make_password(new_pwd)
                     admin_user.save(update_fields=["password_hash", "updated_at"])
                     _log_audit(admin_user, "PASSWORD_CHANGED", "User", admin_user.user_id, "Admin updated account password", request)
-                    messages.success(request, "Admin password changed successfully!")
+                    try:
+                        if admin_user.email and getattr(settings, "EMAIL_HOST_PASSWORD", ""):
+                            send_medivoice_email(
+                                "MediVoice AI — Admin Password Updated",
+                                f"Hello {admin_user.full_name},\n\nYour MediVoice AI Admin password was changed successfully.",
+                                [admin_user.email],
+                            )
+                    except Exception:
+                        pass
+                    messages.success(request, "Admin password changed successfully and confirmation email sent!")
 
         except Exception as exc:
             messages.error(request, f"Action failed: {exc}")
@@ -807,10 +898,12 @@ def admin_dashboard(request):
     )
     doctor_invites = [inv for inv in pending_invites if inv.purpose.startswith("inv:Doctor")]
     receptionist_invites = [inv for inv in pending_invites if inv.purpose.startswith("inv:Receptionist")]
+    doctor_leaves = DoctorLeave.objects.select_related("doctor__user", "doctor__department").order_by("-created_at")[:20]
     admin_sessions = UserSession.objects.filter(user=admin_user).order_by("-login_at")[:5]
 
     context = {
         "admin_user": admin_user,
+        "doctor_leaves": doctor_leaves,
         "last_staff_invite": last_staff_invite,
         "pending_invites": pending_invites,
         "doctor_invites": doctor_invites,

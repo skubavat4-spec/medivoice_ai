@@ -52,11 +52,18 @@
                         {% if purpose == 'forgot_password' %}
                         <div class="mb-3">
                             <label class="form-label small fw-bold text-dark">New Password</label>
-                            <input type="password" name="new_password" minlength="8" class="form-control" placeholder="Min. 8 characters" required>
+                            <div class="input-group">
+                                <input type="password" id="otpNewPwd" name="new_password" minlength="8" class="form-control" placeholder="Strong password (8+ chars)" required>
+                                <button type="button" class="btn btn-outline-secondary" onclick="toggleOtpPwd('otpNewPwd', this)"><i class="bi bi-eye"></i></button>
+                            </div>
+                            <small class="text-muted" style="font-size:0.72rem;">Min 8 chars: Uppercase, Lowercase, Number &amp; Special char</small>
                         </div>
                         <div class="mb-4">
                             <label class="form-label small fw-bold text-dark">Confirm New Password</label>
-                            <input type="password" name="confirm_password" minlength="8" class="form-control" placeholder="Repeat new password" required>
+                            <div class="input-group">
+                                <input type="password" id="otpConfPwd" name="confirm_password" minlength="8" class="form-control" placeholder="Repeat new password" required>
+                                <button type="button" class="btn btn-outline-secondary" onclick="toggleOtpPwd('otpConfPwd', this)"><i class="bi bi-eye"></i></button>
+                            </div>
                         </div>
                         {% endif %}
 
@@ -85,6 +92,17 @@
 </div>
 
 <script>
+function toggleOtpPwd(id, btn) {
+    const el = document.getElementById(id);
+    const icon = btn.querySelector('i');
+    if (el.type === 'password') {
+        el.type = 'text';
+        icon.classList.replace('bi-eye', 'bi-eye-slash');
+    } else {
+        el.type = 'password';
+        icon.classList.replace('bi-eye-slash', 'bi-eye');
+    }
+}
 let cooldown = {{ cooldown_remaining|default:0 }};
 if (cooldown > 0) {
     const btn = document.getElementById('resendOtpBtn');

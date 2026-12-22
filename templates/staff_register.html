@@ -94,10 +94,13 @@
                             <h6 class="fw-bold text-dark mb-3"><i class="bi bi-person-vcard text-primary me-2"></i>Personal &amp; Contact Information</h6>
                             <div class="row g-3 mb-4">
                                 <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Full Name *</label>
+                                    <label class="form-label small fw-bold">Full Name {% if invite_name %}(Admin Set){% else %}*{% endif %}</label>
                                     <div class="input-group">
                                         <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
-                                        <input type="text" name="full_name" value="{{ form_data.full_name|default:'' }}" class="form-control" placeholder="{% if invite_role == 'Doctor' %}Dr. Full Name{% else %}Full Name{% endif %}" required>
+                                        <input type="text" name="full_name" value="{{ invite_name|default:form_data.full_name|default:'' }}"
+                                            class="form-control {% if invite_name %}bg-light fw-bold{% endif %}"
+                                            placeholder="{% if invite_role == 'Doctor' %}Dr. Full Name{% else %}Full Name{% endif %}"
+                                            {% if invite_name %}readonly{% else %}required{% endif %}>
                                     </div>
                                 </div>
                                 <div class="col-md-6">
@@ -164,9 +167,10 @@
                                     <label class="form-label small fw-bold">Create Password *</label>
                                     <div class="input-group">
                                         <span class="input-group-text bg-light"><i class="bi bi-lock"></i></span>
-                                        <input type="password" name="password" id="staffPwd" minlength="8" class="form-control" placeholder="Min. 8 characters" required>
+                                        <input type="password" name="password" id="staffPwd" minlength="8" class="form-control" placeholder="Strong password (8+ chars)" required>
                                         <button type="button" class="btn btn-outline-secondary" onclick="toggleStaffPwd('staffPwd', this)"><i class="bi bi-eye"></i></button>
                                     </div>
+                                    <small class="text-muted" style="font-size:0.72rem;">Min 8 chars: Uppercase, Lowercase, Number &amp; Special char</small>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label small fw-bold">Confirm Password *</label>
@@ -209,6 +213,11 @@ function validateStaffForm() {
     const p2 = document.getElementById('staffConfPwd').value;
     if (!/^\d{10}$/.test(ph)) {
         err.textContent = 'Phone number must be exactly 10 digits (numbers 0-9 only).';
+        err.classList.remove('d-none');
+        return false;
+    }
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/.test(p1)) {
+        err.textContent = 'Strong Password required: min 8 chars with uppercase, lowercase, number, and special character.';
         err.classList.remove('d-none');
         return false;
     }

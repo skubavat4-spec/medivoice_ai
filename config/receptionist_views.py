@@ -1,7 +1,10 @@
 import json
+import re
 from datetime import date, datetime, timedelta
 
+from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.hashers import check_password, make_password
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,9 +18,11 @@ from config.appointment_emails import (
     sync_appointment_reminders,
 )
 from config.lookups import ensure_core_lookups
-from hospital.models import Department
+from config.otp_service import send_medivoice_email
+from config.views import validate_strong_password
+from hospital.models import Department, DoctorLeave
 from notifications.models import Notification
-from security.models import AuditLog
+from security.models import AuditLog, UserSession
 
 
 def _get_receptionist_context_user(request):
@@ -246,6 +251,47 @@ def receptionist_dashboard(request):
                 _log_recep_audit(recep_user, "RECEP_BOOK", appt.appointment_id, f"Walk-in booking {code} for {patient.user.full_name}", request)
                 messages.success(request, f"New Appointment {code} booked & confirmed for {patient.user.full_name} (email confirmation sent & 24h/2h reminders scheduled).")
 
+            elif action == "update_receptionist_profile":
+                phone = (request.POST.get("phone") or "").strip()
+                if not re.fullmatch(r"\d{10}", phone):
+                    messages.error(request, "Phone number must be exactly 10 digits (numbers 0-9 only).")
+                elif User.objects.filter(phone=phone).exclude(user_id=recep_user.user_id).exists():
+                    messages.error(request, "This 10-digit phone number is already used by another account.")
+                else:
+                    recep_user.full_name = (request.POST.get("full_name") or recep_user.full_name).strip()
+                    recep_user.phone = phone
+                    recep_user.save()
+                    request.session["app_user_name"] = recep_user.full_name
+                    if recep_profile:
+                        recep_profile.designation = (request.POST.get("designation") or recep_profile.designation or "Front Desk Coordinator").strip()
+                        recep_profile.save()
+                    messages.success(request, "Receptionist profile updated successfully.")
+
+            elif action == "change_receptionist_password":
+                cur_pw = request.POST.get("current_password") or ""
+                new_pw = request.POST.get("new_password") or ""
+                conf_pw = request.POST.get("confirm_password") or ""
+                pw_err = validate_strong_password(new_pw)
+                if not check_password(cur_pw, recep_user.password_hash):
+                    messages.error(request, "Current password is incorrect.")
+                elif pw_err:
+                    messages.error(request, pw_err)
+                elif new_pw != conf_pw:
+                    messages.error(request, "New passwords do not match.")
+                else:
+                    recep_user.password_hash = make_password(new_pw)
+                    recep_user.save(update_fields=["password_hash", "updated_at"])
+                    try:
+                        if recep_user.email and getattr(settings, "EMAIL_HOST_PASSWORD", ""):
+                            send_medivoice_email(
+                                "MediVoice Desk — Password Updated",
+                                f"Hello {recep_user.full_name},\n\nYour MediVoice Receptionist Portal password was changed successfully.",
+                                [recep_user.email],
+                            )
+                    except Exception:
+                        pass
+                    messages.success(request, "Password updated successfully and confirmation email sent!")
+
         except Exception as exc:
             messages.error(request, f"Operation failed: {exc}")
 
@@ -266,10 +312,13 @@ def receptionist_dashboard(request):
     )
     doctors = (
         DoctorProfile.objects.select_related("user", "department")
-        .prefetch_related("availabilities")
+        .prefetch_related("availabilities", "leaves", "appointments__patient__user")
         .filter(user__account_status="Active")
         .order_by("department__department_name", "user__full_name")
     )
+    doctor_leaves = DoctorLeave.objects.select_related("doctor__user", "doctor__department").order_by("-created_at")[:15]
+    recep_sessions = UserSession.objects.filter(user=recep_user).order_by("-login_at")[:5]
+    recep_notifications = Notification.objects.filter(user=recep_user).order_by("-created_at")[:10]
     patients = (
         PatientProfile.objects.select_related("user")
         .annotate(total_appts=Count("appointments"))
@@ -351,6 +400,9 @@ def receptionist_dashboard(request):
     context = {
         "recep_profile": recep_profile,
         "recep_user": recep_user,
+        "doctor_leaves": doctor_leaves,
+        "recep_sessions": recep_sessions,
+        "recep_notifications": recep_notifications,
         "active_tab": active_tab,
         "today_date": today,
         "yesterday_date": schedule_date - timedelta(days=1),

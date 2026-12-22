@@ -21,7 +21,22 @@ from django.conf import settings
 from config.appointment_emails import process_due_appointment_reminders
 from config.assistant_engine import _latest_appt_payload, process_assistant_turn
 from config.lookups import ensure_core_lookups
-from config.otp_service import PURPOSE_LABELS, get_resend_cooldown_remaining, issue_otp, verify_otp
+from config.otp_service import PURPOSE_LABELS, get_resend_cooldown_remaining, issue_otp, send_medivoice_email, verify_otp
+
+
+def validate_strong_password(pwd: str):
+    """Enforce strong password: min 8 chars, 1 upper, 1 lower, 1 digit, 1 special char."""
+    if not pwd or len(pwd) < 8:
+        return "Password must be at least 8 characters long."
+    if not re.search(r"[A-Z]", pwd):
+        return "Password must include at least 1 uppercase letter (A-Z)."
+    if not re.search(r"[a-z]", pwd):
+        return "Password must include at least 1 lowercase letter (a-z)."
+    if not re.search(r"\d", pwd):
+        return "Password must include at least 1 number (0-9)."
+    if not re.search(r"[^A-Za-z0-9]", pwd):
+        return "Password must include at least 1 special character (e.g. @, #, $, !)."
+    return None
 from config.pdf_utils import generate_medical_pdf
 from hospital.models import Department, DoctorAvailability, DoctorLeave, HospitalFAQ, HospitalSetting
 from notifications.models import Feedback, Notification
@@ -267,7 +282,7 @@ def register_view(request):
                     tok.is_used = True
                     tok.save(update_fields=["is_used"])
                     invite_error = "This invitation has expired. Please ask Hospital Admin to resend an invitation."
-                elif not check_password(inv_code, tok.token_hash):
+                elif not check_password(inv_code, tok.token_hash.split("||", 1)[0]):
                     tok.attempt_count += 1
                     if tok.attempt_count >= 5:
                         tok.is_blocked = True
@@ -278,7 +293,8 @@ def register_view(request):
                     parts = tok.purpose.split(":", 2)
                     inv_role = parts[1] if len(parts) >= 2 else "Doctor"
                     dept_id = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() and int(parts[2]) > 0 else None
-                    payload = {"role": inv_role, "email": inv_email, "inv_id": tok.reset_id}
+                    inv_name = tok.token_hash.split("||", 1)[1].strip() if "||" in tok.token_hash else ""
+                    payload = {"role": inv_role, "email": inv_email, "inv_id": tok.reset_id, "name": inv_name}
                     if inv_role == "Doctor" and dept_id:
                         payload["dept_id"] = dept_id
                     signed_token = signing.dumps(payload, salt=STAFF_INVITE_SALT)
@@ -300,6 +316,7 @@ def register_view(request):
             }
 
             dob_val, dob_err = _validate_dob(form_data["date_of_birth"])
+            pw_err = validate_strong_password(password)
             if not full_name:
                 error = "Full name is required."
             elif not re.fullmatch(r"\d{10}", phone):
@@ -308,8 +325,8 @@ def register_view(request):
                 error = "Please enter a valid email address."
             elif dob_err:
                 error = dob_err
-            elif len(password) < 8:
-                error = "Password must be at least 8 characters long."
+            elif pw_err:
+                error = pw_err
             elif password != confirm_password:
                 error = "Passwords do not match."
             elif User.objects.filter(phone=phone).exists():
@@ -359,6 +376,7 @@ def staff_register_view(request, token):
         payload = signing.loads(token, salt=STAFF_INVITE_SALT, max_age=60 * 60 * 24 * 7)
         invite_role = payload.get("role")
         invite_email = (payload.get("email") or "").strip().lower()
+        invite_name = (payload.get("name") or "").strip()
         dept_id = payload.get("dept_id")
         inv_id = payload.get("inv_id")
         if invite_role not in ("Doctor", "Receptionist") or not invite_email:
@@ -367,8 +385,12 @@ def staff_register_view(request, token):
         return render(request, "staff_register.html", {"invalid_reason": "Invalid or Expired Staff Invite Link", "invite_role": "Staff"})
 
     if inv_id:
-        if PasswordResetToken.objects.filter(reset_id=inv_id, is_used=True).exists():
-            return render(request, "staff_register.html", {"invalid_reason": "This invite link has already been used. Please sign in or request a new invite.", "invite_role": invite_role})
+        tok_row = PasswordResetToken.objects.filter(reset_id=inv_id).first()
+        if tok_row:
+            if tok_row.is_used:
+                return render(request, "staff_register.html", {"invalid_reason": "This invite link has already been used. Please sign in or request a new invite.", "invite_role": invite_role})
+            if not invite_name and "||" in (tok_row.token_hash or ""):
+                invite_name = tok_row.token_hash.split("||", 1)[1].strip()
     elif User.objects.filter(email__iexact=invite_email, role__role_name=invite_role).exists():
         return render(request, "staff_register.html", {"invalid_reason": "This invite link has already been used. Please login with your email.", "invite_role": invite_role})
 
@@ -377,23 +399,24 @@ def staff_register_view(request, token):
         invite_dept = Department.objects.filter(status="Active").first()
 
     error = ""
-    form_data = {}
+    form_data = {"full_name": invite_name}
 
     if request.method == "POST":
-        full_name = (request.POST.get("full_name") or "").strip()
+        full_name = invite_name or (request.POST.get("full_name") or "").strip()
         phone = (request.POST.get("phone") or "").strip()
         password = request.POST.get("password") or ""
         confirm_password = request.POST.get("confirm_password") or ""
         form_data = {"full_name": full_name, "phone": phone}
 
+        pw_err = validate_strong_password(password)
         if not full_name:
             error = "Full name is required."
         elif not re.fullmatch(r"\d{10}", phone):
             error = "Phone number must be exactly 10 digits (numbers 0-9 only)."
         elif invite_role == "Doctor" and not (request.POST.get("license_number") or "").strip():
             error = "Medical Registration / License Number is required."
-        elif len(password) < 8:
-            error = "Password must be at least 8 characters long."
+        elif pw_err:
+            error = pw_err
         elif password != confirm_password:
             error = "Passwords do not match."
         elif User.objects.filter(phone=phone).exists():
@@ -436,6 +459,7 @@ def staff_register_view(request, token):
         {
             "invite_role": invite_role,
             "invite_email": invite_email,
+            "invite_name": invite_name,
             "invite_dept": invite_dept,
             "error": error,
             "form_data": form_data,
@@ -534,8 +558,9 @@ def verify_otp_view(request):
             new_password = request.POST.get("new_password") or ""
             confirm_password = request.POST.get("confirm_password") or ""
             if purpose == "forgot_password":
-                if len(new_password) < 8:
-                    error = "New password must be at least 8 characters long."
+                pw_err = validate_strong_password(new_password)
+                if pw_err:
+                    error = pw_err
                 elif new_password != confirm_password:
                     error = "New passwords do not match. Please verify both fields."
 
@@ -742,6 +767,15 @@ def verify_otp_view(request):
                     if target_user.account_status == "Inactive":
                         target_user.account_status = "Active"
                     target_user.save(update_fields=["password_hash", "email_verified", "account_status", "updated_at"])
+                    try:
+                        if target_user.email and getattr(settings, "EMAIL_HOST_PASSWORD", ""):
+                            send_medivoice_email(
+                                "MediVoice AI — Your Password Was Reset",
+                                f"Hello {target_user.full_name},\n\nYour MediVoice AI password was successfully reset.\nIf this wasn't you, contact Hospital Admin immediately.",
+                                [target_user.email],
+                            )
+                    except Exception:
+                        pass
                     AuditLog.objects.create(
                         user=target_user,
                         action_type="PASSWORD_RESET",
@@ -1011,6 +1045,11 @@ def patient_profile(request):
     followups = FollowUp.objects.select_related("doctor__user", "doctor__department").filter(patient=patient_profile).order_by("followup_date")
     reports = HealthReport.objects.select_related("report_type", "visit").filter(patient=patient_profile).order_by("-report_date", "-uploaded_at")
     doctors = DoctorProfile.objects.select_related("user", "department").filter(user__account_status="Active").order_by("user__full_name")
+    appt_reminders = (
+        Notification.objects.select_related("appointment__doctor__user")
+        .filter(user=user, channel="Email", notification_type__in=["Appointment Reminder 24h", "Appointment Reminder 2h"])
+        .order_by("scheduled_at")
+    )
 
     return render(
         request,
@@ -1019,6 +1058,7 @@ def patient_profile(request):
             "app_user": user,
             "patient_profile": patient_profile,
             "appointments": appointments,
+            "appt_reminders": appt_reminders,
             "visits": visits_qs,
             "followups": followups,
             "reports": reports,

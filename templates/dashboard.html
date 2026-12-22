@@ -84,6 +84,10 @@
 
         .sidebar-nav-scroll::-webkit-scrollbar { width: 4px; }
         .sidebar-nav-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 4px; }
+        input[type="password"]::-ms-reveal,
+        input[type="password"]::-ms-clear,
+        input::-ms-reveal,
+        input::-ms-clear { display: none !important; }
 
         .sidebar-group-label {
             font-size: 0.68rem;
@@ -483,7 +487,7 @@
         {% endif %}
 
         {% if last_staff_invite %}
-        <div class="dash-card p-3 px-4 mb-4 border-start border-4 {% if last_staff_invite.email_sent %}border-success{% else %}border-warning{% endif %} bg-white">
+        <div id="lastStaffInviteBanner" class="dash-card p-3 px-4 mb-4 border-start border-4 {% if last_staff_invite.email_sent %}border-success{% else %}border-warning{% endif %} bg-white">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <div class="fw-bold {% if last_staff_invite.email_sent %}text-success{% else %}text-warning{% endif %} small">
                     <i class="bi bi-envelope-check-fill me-1"></i>
@@ -1011,7 +1015,12 @@
                         <h6 class="fw-bold mb-0">Patient Directory &amp; Medical History</h6>
                         <small class="text-muted">Click "View History" on any patient to inspect visits, appointments &amp; emergency details</small>
                     </div>
-                    <span class="badge bg-teal-soft px-3 py-2 rounded-pill">{{ kpis.total_patients }} Total Patients</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-teal-soft px-3 py-2 rounded-pill">{{ kpis.total_patients }} Total Patients</span>
+                        <button class="btn btn-teal rounded-3 btn-sm px-3" data-bs-toggle="modal" data-bs-target="#addPatientModal">
+                            <i class="bi bi-person-plus-fill me-1"></i> Add Patient
+                        </button>
+                    </div>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover mb-0 searchable-table">
@@ -1055,6 +1064,47 @@
                     </table>
                 </div>
             </div>
+
+            {% if doctor_leaves %}
+            <div class="dash-card overflow-hidden mt-4">
+                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-0"><i class="bi bi-calendar-x text-warning me-2"></i>Doctor Leave Requests</h6>
+                        <small class="text-muted">Review &amp; approve doctor leave applications (automatically shared with Reception)</small>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr><th>Doctor</th><th>Department</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for lv in doctor_leaves %}
+                            <tr>
+                                <td class="fw-semibold">{{ lv.doctor.user.full_name }}</td>
+                                <td><span class="badge bg-teal-soft">{{ lv.doctor.department.department_name }}</span></td>
+                                <td class="small">{{ lv.start_date|date:"d M Y" }} – {{ lv.end_date|date:"d M Y" }}</td>
+                                <td class="small text-muted">{{ lv.leave_reason|default:"-" }}</td>
+                                <td><span class="badge {% if lv.status == 'Approved' %}bg-success{% elif lv.status == 'Pending' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ lv.status }}</span></td>
+                                <td>
+                                    {% if lv.status == 'Pending' %}
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}<input type="hidden" name="action" value="approve_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
+                                        <button type="submit" class="btn btn-sm btn-success rounded-3">Approve</button>
+                                    </form>
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}<input type="hidden" name="action" value="reject_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-3">Reject</button>
+                                    </form>
+                                    {% else %}<span class="text-muted small">Reviewed</span>{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
         </section>
 
         <!-- ========================================================= -->
@@ -1182,6 +1232,47 @@
                     </table>
                 </div>
             </div>
+
+            {% if doctor_leaves %}
+            <div class="dash-card overflow-hidden mt-4">
+                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-0"><i class="bi bi-calendar-x text-warning me-2"></i>Doctor Leave Requests</h6>
+                        <small class="text-muted">Review &amp; approve doctor leave applications (automatically shared with Reception)</small>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr><th>Doctor</th><th>Department</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for lv in doctor_leaves %}
+                            <tr>
+                                <td class="fw-semibold">{{ lv.doctor.user.full_name }}</td>
+                                <td><span class="badge bg-teal-soft">{{ lv.doctor.department.department_name }}</span></td>
+                                <td class="small">{{ lv.start_date|date:"d M Y" }} – {{ lv.end_date|date:"d M Y" }}</td>
+                                <td class="small text-muted">{{ lv.leave_reason|default:"-" }}</td>
+                                <td><span class="badge {% if lv.status == 'Approved' %}bg-success{% elif lv.status == 'Pending' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ lv.status }}</span></td>
+                                <td>
+                                    {% if lv.status == 'Pending' %}
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}<input type="hidden" name="action" value="approve_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
+                                        <button type="submit" class="btn btn-sm btn-success rounded-3">Approve</button>
+                                    </form>
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}<input type="hidden" name="action" value="reject_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-3">Reject</button>
+                                    </form>
+                                    {% else %}<span class="text-muted small">Reviewed</span>{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
         </section>
 
         <!-- ========================================================= -->
@@ -1304,6 +1395,47 @@
                     </table>
                 </div>
             </div>
+
+            {% if doctor_leaves %}
+            <div class="dash-card overflow-hidden mt-4">
+                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-0"><i class="bi bi-calendar-x text-warning me-2"></i>Doctor Leave Requests</h6>
+                        <small class="text-muted">Review &amp; approve doctor leave applications (automatically shared with Reception)</small>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr><th>Doctor</th><th>Department</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for lv in doctor_leaves %}
+                            <tr>
+                                <td class="fw-semibold">{{ lv.doctor.user.full_name }}</td>
+                                <td><span class="badge bg-teal-soft">{{ lv.doctor.department.department_name }}</span></td>
+                                <td class="small">{{ lv.start_date|date:"d M Y" }} – {{ lv.end_date|date:"d M Y" }}</td>
+                                <td class="small text-muted">{{ lv.leave_reason|default:"-" }}</td>
+                                <td><span class="badge {% if lv.status == 'Approved' %}bg-success{% elif lv.status == 'Pending' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ lv.status }}</span></td>
+                                <td>
+                                    {% if lv.status == 'Pending' %}
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}<input type="hidden" name="action" value="approve_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
+                                        <button type="submit" class="btn btn-sm btn-success rounded-3">Approve</button>
+                                    </form>
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}<input type="hidden" name="action" value="reject_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-3">Reject</button>
+                                    </form>
+                                    {% else %}<span class="text-muted small">Reviewed</span>{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
         </section>
 
         <!-- ========================================================= -->
@@ -1417,6 +1549,47 @@
                     </table>
                 </div>
             </div>
+
+            {% if doctor_leaves %}
+            <div class="dash-card overflow-hidden mt-4">
+                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-0"><i class="bi bi-calendar-x text-warning me-2"></i>Doctor Leave Requests</h6>
+                        <small class="text-muted">Review &amp; approve doctor leave applications (automatically shared with Reception)</small>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr><th>Doctor</th><th>Department</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for lv in doctor_leaves %}
+                            <tr>
+                                <td class="fw-semibold">{{ lv.doctor.user.full_name }}</td>
+                                <td><span class="badge bg-teal-soft">{{ lv.doctor.department.department_name }}</span></td>
+                                <td class="small">{{ lv.start_date|date:"d M Y" }} – {{ lv.end_date|date:"d M Y" }}</td>
+                                <td class="small text-muted">{{ lv.leave_reason|default:"-" }}</td>
+                                <td><span class="badge {% if lv.status == 'Approved' %}bg-success{% elif lv.status == 'Pending' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ lv.status }}</span></td>
+                                <td>
+                                    {% if lv.status == 'Pending' %}
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}<input type="hidden" name="action" value="approve_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
+                                        <button type="submit" class="btn btn-sm btn-success rounded-3">Approve</button>
+                                    </form>
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}<input type="hidden" name="action" value="reject_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-3">Reject</button>
+                                    </form>
+                                    {% else %}<span class="text-muted small">Reviewed</span>{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
         </section>
 
         <!-- ========================================================= -->
@@ -1481,6 +1654,47 @@
                     </table>
                 </div>
             </div>
+
+            {% if doctor_leaves %}
+            <div class="dash-card overflow-hidden mt-4">
+                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-0"><i class="bi bi-calendar-x text-warning me-2"></i>Doctor Leave Requests</h6>
+                        <small class="text-muted">Review &amp; approve doctor leave applications (automatically shared with Reception)</small>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr><th>Doctor</th><th>Department</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for lv in doctor_leaves %}
+                            <tr>
+                                <td class="fw-semibold">{{ lv.doctor.user.full_name }}</td>
+                                <td><span class="badge bg-teal-soft">{{ lv.doctor.department.department_name }}</span></td>
+                                <td class="small">{{ lv.start_date|date:"d M Y" }} – {{ lv.end_date|date:"d M Y" }}</td>
+                                <td class="small text-muted">{{ lv.leave_reason|default:"-" }}</td>
+                                <td><span class="badge {% if lv.status == 'Approved' %}bg-success{% elif lv.status == 'Pending' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ lv.status }}</span></td>
+                                <td>
+                                    {% if lv.status == 'Pending' %}
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}<input type="hidden" name="action" value="approve_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
+                                        <button type="submit" class="btn btn-sm btn-success rounded-3">Approve</button>
+                                    </form>
+                                    <form method="POST" class="d-inline">
+                                        {% csrf_token %}<input type="hidden" name="action" value="reject_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-3">Reject</button>
+                                    </form>
+                                    {% else %}<span class="text-muted small">Reviewed</span>{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
         </section>
 
         <!-- ========================================================= -->
@@ -1774,43 +1988,38 @@
                         </form>
                     </div>
 
-                    <div class="row g-4 mb-4">
-                        <div class="col-md-6">
-                            <div class="dash-card p-4 h-100">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <h6 class="fw-bold mb-0"><i class="bi bi-envelope-check-fill text-success me-2"></i>Verified Email</h6>
-                                    <span class="badge bg-success-subtle text-success rounded-pill">OTP Protected</span>
+                    <div class="dash-card p-4 mb-4">
+                        <h6 class="fw-bold mb-3"><i class="bi bi-shield-lock-fill text-primary me-2"></i>Change Admin Password</h6>
+                        <form method="POST" class="row g-3">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="change_admin_password">
+                            <input type="hidden" name="redirect_tab" value="profile">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">Current Password</label>
+                                <div class="input-group">
+                                    <input type="password" id="admCurPwd" name="current_password" class="form-control" placeholder="Current password" required>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="toggleAdminPwd('admCurPwd', this)"><i class="bi bi-eye"></i></button>
                                 </div>
-                                <p class="text-muted small mb-3">Current: <strong>{{ admin_user.email }}</strong></p>
-                                <form method="POST" action="{% url 'request_change_email' %}">
-                                    {% csrf_token %}
-                                    <label class="form-label small fw-bold">Change Admin Email</label>
-                                    <input type="email" name="new_email" class="form-control mb-3" placeholder="Enter new email address..." required>
-                                    <button type="submit" class="btn btn-outline-success w-100 rounded-3 fw-semibold"><i class="bi bi-send-check me-1"></i> Send Verification OTP</button>
-                                </form>
                             </div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <div class="dash-card p-4 h-100">
-                                <h6 class="fw-bold mb-3"><i class="bi bi-shield-lock-fill text-primary me-2"></i>Change Password</h6>
-                                <form method="POST">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="action" value="change_admin_password">
-                                    <input type="hidden" name="redirect_tab" value="profile">
-                                    <div class="mb-2">
-                                        <input type="password" name="current_password" class="form-control form-control-sm" placeholder="Current password" required>
-                                    </div>
-                                    <div class="mb-2">
-                                        <input type="password" name="new_password" minlength="8" class="form-control form-control-sm" placeholder="New password (min 8 chars)" required>
-                                    </div>
-                                    <div class="mb-3">
-                                        <input type="password" name="confirm_password" minlength="8" class="form-control form-control-sm" placeholder="Confirm new password" required>
-                                    </div>
-                                    <button type="submit" class="btn btn-outline-primary w-100 rounded-3 fw-semibold">Update Password</button>
-                                </form>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">New Password</label>
+                                <div class="input-group">
+                                    <input type="password" id="admNewPwd" name="new_password" minlength="8" class="form-control" placeholder="Strong password" required>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="toggleAdminPwd('admNewPwd', this)"><i class="bi bi-eye"></i></button>
+                                </div>
                             </div>
-                        </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">Confirm Password</label>
+                                <div class="input-group">
+                                    <input type="password" id="admConfPwd" name="confirm_password" minlength="8" class="form-control" placeholder="Repeat password" required>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="toggleAdminPwd('admConfPwd', this)"><i class="bi bi-eye"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <small class="text-muted">Strong password (8+ chars, Uppercase, Lowercase, Number &amp; Special char). Confirmation email will be sent.</small>
+                                <button type="submit" class="btn btn-outline-primary rounded-3 px-4 fw-semibold">Update Password</button>
+                            </div>
+                        </form>
                     </div>
 
                     <div class="dash-card p-4">
@@ -2046,6 +2255,61 @@
     </div>
 </div>
 
+<!-- Add Patient Modal -->
+<div class="modal fade" id="addPatientModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold">Add Patient Account</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_patient">
+                <input type="hidden" name="redirect_tab" value="patients">
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Full Name *</label>
+                        <input type="text" name="full_name" class="form-control" placeholder="Patient Full Name" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Phone (10 Digits Only) *</label>
+                        <input type="text" name="phone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}" placeholder="9876543210" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Email *</label>
+                        <input type="email" name="email" class="form-control" placeholder="patient@example.com" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Gender</label>
+                        <select name="gender" class="form-select">
+                            <option value="">Select</option>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Date of Birth</label>
+                        <input type="date" name="date_of_birth" min="1900-01-01" max="{% now 'Y-m-d' %}" class="form-control">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Password *</label>
+                        <div class="input-group">
+                            <input type="password" id="admAddPatPwd" name="password" minlength="8" class="form-control" value="Patient@2026" required>
+                            <button type="button" class="btn btn-outline-secondary" onclick="toggleAdminPwd('admAddPatPwd', this)"><i class="bi bi-eye"></i></button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal">Save &amp; Activate Patient</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- Add Doctor Modal -->
 <div class="modal fade" id="addDoctorModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
@@ -2060,11 +2324,11 @@
                 <input type="hidden" name="redirect_tab" value="doctors">
                 <div class="modal-body row g-3">
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Full Name</label>
+                        <label class="form-label small fw-bold">Full Name *</label>
                         <input type="text" name="full_name" class="form-control" placeholder="Dr. Rajesh Gupta" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Department</label>
+                        <label class="form-label small fw-bold">Department *</label>
                         <select name="department_id" class="form-select" required>
                             {% for dept in departments %}
                             <option value="{{ dept.department_id }}">{{ dept.department_name }}</option>
@@ -2072,37 +2336,36 @@
                         </select>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Email</label>
+                        <label class="form-label small fw-bold">Email *</label>
                         <input type="email" name="email" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Phone</label>
-                        <input type="text" name="phone" class="form-control" required>
+                        <label class="form-label small fw-bold">Phone (10 Digits Only) *</label>
+                        <input type="text" name="phone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}" placeholder="9876543210" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold">Qualification</label>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Qualification *</label>
                         <input type="text" name="qualification" class="form-control" placeholder="MBBS, MD" required>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold">Clinical Focus / Sub-Specialty <span class="text-muted fw-normal">(Optional)</span></label>
-                        <input type="text" name="specialization" class="form-control" placeholder="Defaults to selected Department">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Exp (Yrs) *</label>
+                        <input type="number" name="experience_years" class="form-control" value="5" min="0" required>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold">Experience (Years)</label>
-                        <input type="number" name="experience_years" class="form-control" value="5" min="1" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-bold">Consultation Fee (₹)</label>
-                        <input type="number" name="consultation_fee" class="form-control" value="800" required>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">Fee (₹) *</label>
+                        <input type="number" name="consultation_fee" class="form-control" value="600" min="0" required>
                     </div>
                     <div class="col-12">
-                        <label class="form-label small fw-bold">Bio</label>
-                        <textarea name="bio" rows="2" class="form-control"></textarea>
+                        <label class="form-label small fw-bold">Password *</label>
+                        <div class="input-group">
+                            <input type="password" id="admAddDocPwd" name="password" minlength="8" class="form-control" value="Doctor@2026" required>
+                            <button type="button" class="btn btn-outline-secondary" onclick="toggleAdminPwd('admAddDocPwd', this)"><i class="bi bi-eye"></i></button>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer border-top">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-teal">Save Doctor</button>
+                    <button type="submit" class="btn btn-teal">Save &amp; Activate Doctor</button>
                 </div>
             </form>
         </div>
@@ -2128,8 +2391,8 @@
                         <input type="text" name="full_name" id="editDocName" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Phone</label>
-                        <input type="text" name="phone" id="editDocPhone" class="form-control" required>
+                        <label class="form-label small fw-bold">Phone (10 Digits Only)</label>
+                        <input type="text" name="phone" id="editDocPhone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-bold">Department</label>
@@ -2194,12 +2457,12 @@
                         <input type="text" name="full_name" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Email</label>
+                        <label class="form-label small fw-bold">Email *</label>
                         <input type="email" name="email" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Phone</label>
-                        <input type="text" name="phone" class="form-control" required>
+                        <label class="form-label small fw-bold">Phone (10 Digits Only) *</label>
+                        <input type="text" name="phone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}" placeholder="9876543210" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-bold">Designation</label>
@@ -2209,10 +2472,17 @@
                         <label class="form-label small fw-bold">Joining Date</label>
                         <input type="date" name="joining_date" class="form-control">
                     </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Password *</label>
+                        <div class="input-group">
+                            <input type="password" id="admAddRecPwd" name="password" minlength="8" class="form-control" value="Staff@2026" required>
+                            <button type="button" class="btn btn-outline-secondary" onclick="toggleAdminPwd('admAddRecPwd', this)"><i class="bi bi-eye"></i></button>
+                        </div>
+                    </div>
                 </div>
                 <div class="modal-footer border-top">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-teal">Create Account</button>
+                    <button type="submit" class="btn btn-teal">Save &amp; Activate Receptionist</button>
                 </div>
             </form>
         </div>
@@ -2238,8 +2508,8 @@
                         <input type="text" name="full_name" id="editRecName" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-bold">Phone</label>
-                        <input type="text" name="phone" id="editRecPhone" class="form-control" required>
+                        <label class="form-label small fw-bold">Phone (10 Digits Only)</label>
+                        <input type="text" name="phone" id="editRecPhone" class="form-control" maxlength="10" minlength="10" pattern="[0-9]{10}" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10);" required>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label small fw-bold">Designation</label>
@@ -2954,9 +3224,28 @@
         new bootstrap.Modal(document.getElementById("verifyStaffOtpModal")).show();
     }
 
+    function toggleAdminPwd(id, btn) {
+        const el = document.getElementById(id);
+        const icon = btn.querySelector("i");
+        if (el.type === "password") {
+            el.type = "text";
+            icon.classList.replace("bi-eye", "bi-eye-slash");
+        } else {
+            el.type = "password";
+            icon.classList.replace("bi-eye-slash", "bi-eye");
+        }
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         initCharts();
         switchSection(INITIAL_TAB);
+        setTimeout(() => {
+            document.querySelectorAll(".admin-content > .alert-dismissible, #lastStaffInviteBanner").forEach(el => {
+                el.style.transition = "opacity 0.4s ease";
+                el.style.opacity = "0";
+                setTimeout(() => el.remove(), 420);
+            });
+        }, 3500);
     });
 </script>
 </body>
