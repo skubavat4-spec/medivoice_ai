@@ -115,7 +115,7 @@ if _db_url:
         pymysql.install_as_MySQLdb()
         _clean_url = 'mysql://' + _db_url.split('://', 1)[1]
         DATABASES = {
-            'default': dj_database_url.parse(_clean_url, conn_max_age=300)
+            'default': dj_database_url.parse(_clean_url, conn_max_age=60, conn_health_checks=True)
         }
         DATABASES['default']['OPTIONS'] = {
             'ssl': {'ssl_mode': 'VERIFY_IDENTITY'},

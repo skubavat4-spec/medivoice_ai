@@ -467,6 +467,7 @@ class ReminderDispatchMiddleware:
 
     def __init__(self, get_response):
         self.get_response = get_response
+        start_local_reminder_daemon()
 
     def __call__(self, request):
         path = request.path or ""
