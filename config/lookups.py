@@ -39,9 +39,8 @@ def ensure_core_lookups(force=False):
     try:
         ready = (
             not force
-            and Role.objects.count() >= 4
+            and Role.objects.exists()
             and HospitalSetting.objects.exists()
-            and User.objects.filter(role__role_name="Admin").exists()
         )
         if ready:
             _LOOKUPS_BOOTSTRAPPED = True

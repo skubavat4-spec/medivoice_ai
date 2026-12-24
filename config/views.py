@@ -519,6 +519,8 @@ def verify_otp_view(request):
     is_pre_reg_staff = (not uid and purpose == "staff_verify" and bool(pending_staff) and not pending_reg)
 
     if not purpose or (not uid and not is_pre_reg_patient and not is_pre_reg_staff):
+        if request.session.get("app_user_id") and request.session.get("app_user_role"):
+            return _redirect_by_role(request.session.get("app_user_role"))
         messages.info(request, "No active OTP verification session. Please sign in or register.")
         return redirect("login")
 

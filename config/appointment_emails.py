@@ -471,6 +471,6 @@ class ReminderDispatchMiddleware:
 
     def __call__(self, request):
         path = request.path or ""
-        if not path.startswith("/static/") and not path.startswith("/avatar/"):
-            maybe_dispatch_due_reminders_throttled(min_interval_seconds=60)
+        if path.startswith(("/dashboard/", "/doctor/", "/receptionist/", "/profile/")):
+            maybe_dispatch_due_reminders_throttled(min_interval_seconds=300)
         return self.get_response(request)
