@@ -120,6 +120,11 @@ if _db_url:
             pymysql.version_info = (2, 2, 1, "final", 0)
             pymysql.__version__ = "2.2.1"
         pymysql.install_as_MySQLdb()
+        try:
+            from django.db.backends.mysql.features import DatabaseFeatures as _MySQLFeatures
+            _MySQLFeatures.minimum_database_version = (8, 0)
+        except Exception:
+            pass
         _clean_url = 'mysql://' + _db_url.split('://', 1)[1]
         DATABASES = {
             'default': dj_database_url.parse(_clean_url, conn_max_age=60, conn_health_checks=True)
