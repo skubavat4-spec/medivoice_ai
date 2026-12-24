@@ -108,10 +108,8 @@ _db_url = (
     or os.environ.get('POSTGRES_PRISMA_URL')
     or ''
 ).strip().strip('"').strip("'")
-if _db_url.startswith('DATABASE_URL='):
-    _db_url = _db_url.split('=', 1)[1].strip().strip('"').strip("'")
-if _db_url.startswith('://'):
-    _db_url = 'mysql' + _db_url
+if '://' in _db_url and not _db_url.startswith(('mysql://', 'mysql2://', 'tidb://', 'postgres://', 'postgresql://')):
+    _db_url = 'mysql://' + _db_url.split('://', 1)[1]
 elif 'tidbcloud.com' in _db_url and '://' not in _db_url:
     _db_url = 'mysql://' + _db_url
 
