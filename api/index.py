@@ -9,20 +9,29 @@ sys.path.append(str(BASE_DIR))
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 
-try:
-    from django.core.wsgi import get_wsgi_application
-    _django_app = get_wsgi_application()
 
-    def app(environ, start_response):
-        try:
-            return _django_app(environ, start_response)
-        except Exception:
-            tb = traceback.format_exc()
+def _make_app():
+    try:
+        from django.core.wsgi import get_wsgi_application
+        django_app = get_wsgi_application()
+
+        def wsgi_wrapper(environ, start_response):
+            try:
+                return django_app(environ, start_response)
+            except Exception:
+                tb = traceback.format_exc()
+                start_response('500 Internal Server Error', [('Content-Type', 'text/plain; charset=utf-8')])
+                return [tb.encode('utf-8')]
+
+        return wsgi_wrapper
+    except Exception:
+        boot_tb = traceback.format_exc()
+
+        def error_wsgi(environ, start_response):
             start_response('500 Internal Server Error', [('Content-Type', 'text/plain; charset=utf-8')])
-            return [tb.encode('utf-8')]
-except Exception:
-    _boot_tb = traceback.format_exc()
+            return [boot_tb.encode('utf-8')]
 
-    def app(environ, start_response):
-        start_response('500 Internal Server Error', [('Content-Type', 'text/plain; charset=utf-8')])
-        return [_boot_tb.encode('utf-8')]
+        return error_wsgi
+
+
+app = _make_app()
