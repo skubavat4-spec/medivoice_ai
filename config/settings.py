@@ -107,11 +107,16 @@ _db_url = (
     or os.environ.get('POSTGRES_URL')
     or os.environ.get('POSTGRES_PRISMA_URL')
     or ''
-).strip()
+).strip().strip('"').strip("'")
+if _db_url.startswith('DATABASE_URL='):
+    _db_url = _db_url.split('=', 1)[1].strip().strip('"').strip("'")
 
 if _db_url:
     if _db_url.startswith(('mysql://', 'mysql2://', 'tidb://')):
         import pymysql
+        if pymysql.version_info < (2, 2, 1):
+            pymysql.version_info = (2, 2, 1, "final", 0)
+            pymysql.__version__ = "2.2.1"
         pymysql.install_as_MySQLdb()
         _clean_url = 'mysql://' + _db_url.split('://', 1)[1]
         DATABASES = {
