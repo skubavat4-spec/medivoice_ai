@@ -6,3 +6,4 @@ tzdata
 dj-database-url>=2.2.0
 PyMySQL>=1.1.0
 cryptography>=42.0.0
+certifi>=2024.0.0

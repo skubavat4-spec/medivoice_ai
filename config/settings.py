@@ -122,8 +122,14 @@ if _db_url:
         DATABASES = {
             'default': dj_database_url.parse(_clean_url, conn_max_age=60, conn_health_checks=True)
         }
+        _ssl_opts = {'ssl_mode': 'VERIFY_IDENTITY'}
+        try:
+            import certifi
+            _ssl_opts = {'ca': certifi.where()}
+        except ImportError:
+            pass
         DATABASES['default']['OPTIONS'] = {
-            'ssl': {'ssl_mode': 'VERIFY_IDENTITY'},
+            'ssl': _ssl_opts,
             'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
         }
     else:
