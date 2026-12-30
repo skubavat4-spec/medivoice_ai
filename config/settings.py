@@ -129,16 +129,18 @@ if _db_url:
         DATABASES = {
             'default': dj_database_url.parse(_clean_url, conn_max_age=300, conn_health_checks=True)
         }
-        _ssl_opts = {'ssl_mode': 'VERIFY_IDENTITY'}
-        try:
-            import certifi
-            _ssl_opts = {'ca': certifi.where()}
-        except ImportError:
-            pass
+        _is_local_mysql = ('@127.0.0.1' in _clean_url or '@localhost' in _clean_url)
         DATABASES['default']['OPTIONS'] = {
-            'ssl': _ssl_opts,
             'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
         }
+        if not _is_local_mysql:
+            _ssl_opts = {'ssl_mode': 'VERIFY_IDENTITY'}
+            try:
+                import certifi
+                _ssl_opts = {'ca': certifi.where()}
+            except ImportError:
+                pass
+            DATABASES['default']['OPTIONS']['ssl'] = _ssl_opts
     else:
         DATABASES = {
             'default': dj_database_url.parse(_db_url, conn_max_age=300, ssl_require=True)
