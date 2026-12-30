@@ -127,7 +127,7 @@ if _db_url:
             pass
         _clean_url = 'mysql://' + _db_url.split('://', 1)[1]
         DATABASES = {
-            'default': dj_database_url.parse(_clean_url, conn_max_age=60, conn_health_checks=True)
+            'default': dj_database_url.parse(_clean_url, conn_max_age=300, conn_health_checks=True)
         }
         _ssl_opts = {'ssl_mode': 'VERIFY_IDENTITY'}
         try:

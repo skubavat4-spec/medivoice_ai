@@ -581,7 +581,7 @@
                 <div class="d-flex flex-wrap gap-3 mb-4">
                     <a href="{% url 'patient_profile' %}" class="btn btn-teal-primary px-4 py-3">
                         <i class="bi bi-person-lines-fill me-2"></i>
-                        <span>My Visits, Reports &amp; Profile</span>
+                        <span>My Visits, Medicines &amp; Follow-ups</span>
                     </a>
                     <a href="{% url 'services' %}" class="btn btn-outline-teal px-4 py-3">
                         <i class="bi bi-grid-fill me-2"></i>
@@ -963,7 +963,7 @@
                 </span>
                 <h2 class="display-6 fw-bold mb-3 text-white">Manage Appointments, Prescriptions &amp; Follow-Ups.</h2>
                 <p class="text-white text-opacity-75 mb-0" style="max-width: 600px;">
-                    Welcome, {{ current_user.full_name|default:"Patient" }}! Book a doctor visit, check your medicines, or download lab reports anytime from your profile.
+                    Welcome, {{ current_user.full_name|default:"Patient" }}! Book a doctor visit, check your prescribed medicines, or track your follow-ups anytime from your profile.
                 </p>
             </div>
             <div class="col-lg-4 text-lg-end">

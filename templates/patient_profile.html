@@ -50,11 +50,6 @@
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link fw-bold rounded-pill px-4" data-bs-toggle="pill" data-bs-target="#tab-reports" type="button">
-                <i class="bi bi-file-earmark-pdf-fill me-1"></i> Medical Reports PDF ({{ reports|length }})
-            </button>
-        </li>
-        <li class="nav-item">
             <button class="nav-link fw-bold rounded-pill px-4" data-bs-toggle="pill" data-bs-target="#tab-appts" type="button">
                 <i class="bi bi-calendar-check me-1"></i> My Appointments ({{ appointments|length }})
             </button>
@@ -139,43 +134,7 @@
             </div>
         </div>
 
-        <!-- 3. Medical Reports PDF -->
-        <div class="tab-pane fade" id="tab-reports">
-            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-                <div class="table-responsive">
-                    <table class="table table-hover mb-0 align-middle">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Report Title</th>
-                                <th>Type</th>
-                                <th>Date</th>
-                                <th>Findings</th>
-                                <th>Download</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for r in reports %}
-                            <tr>
-                                <td class="fw-bold">{{ r.report_title }}</td>
-                                <td><span class="badge bg-primary bg-opacity-10 text-primary">{{ r.report_type.type_name }}</span></td>
-                                <td>{{ r.report_date|date:"d M Y"|default:"-" }}</td>
-                                <td><small class="text-muted">{{ r.clean_description|default:"Clinical diagnostic report"|truncatechars:60 }}</small></td>
-                                <td>
-                                    <a href="{% url 'download_report_pdf' r.report_id %}" class="btn btn-sm btn-danger rounded-3">
-                                        <i class="bi bi-download me-1"></i> Download
-                                    </a>
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr><td colspan="5" class="text-center py-4 text-muted">No medical reports uploaded yet.</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <!-- 4. My Appointments -->
+        <!-- 3. My Appointments -->
         <div class="tab-pane fade" id="tab-appts">
             <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
                 <div class="table-responsive">
