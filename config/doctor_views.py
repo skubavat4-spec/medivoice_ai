@@ -23,7 +23,7 @@ from config.otp_service import send_medivoice_email
 from config.views import validate_strong_password
 from hospital.models import DoctorAvailability, DoctorLeave
 from notifications.models import Notification
-from patientcare.models import FollowUp, HealthReport, HealthReportType, PatientVisit
+from patientcare.models import FollowUp, PatientVisit
 from security.models import AuditLog, UserSession
 
 
@@ -236,192 +236,6 @@ def doctor_dashboard(request):
                 else:
                     messages.error(request, "Please select a consultation/appointment and enter at least one medicine.")
 
-            # 3. Medical Report Remarks / Review or Upload
-            elif action == "add_report_remarks":
-                rep = get_object_or_404(HealthReport, report_id=request.POST.get("report_id"))
-                remarks = (request.POST.get("doctor_remarks") or "").strip()
-                if remarks:
-                    prefix = (rep.description or "").strip()
-                    stamp = timezone.now().strftime("%d %b %Y")
-                    new_note = f"[Doctor Review - {doc_user.full_name} ({stamp})]: {remarks}"
-                    rep.description = f"{prefix}\n\n{new_note}".strip() if prefix else new_note
-                    rep.save()
-                    Notification.objects.create(
-                        user=rep.patient.user,
-                        notification_type="Report Reviewed",
-                        title=f"Doctor Reviewed Report: {rep.report_title}",
-                        message=f"{doc_user.full_name} added remarks: {remarks}",
-                        channel="InApp",
-                        delivery_status="Sent",
-                        sent_at=timezone.now(),
-                    )
-                    messages.success(request, f"Remarks saved on report '{rep.report_title}'.")
-
-            elif action == "upload_medical_report":
-                pat = get_object_or_404(PatientProfile, patient_id=request.POST.get("patient_id"))
-                rtype = get_object_or_404(HealthReportType, report_type_id=request.POST.get("report_type_id"))
-                title = (request.POST.get("report_title") or "").strip()
-                desc = (request.POST.get("description") or "").strip()
-                send_to_admin = request.POST.get("send_to_admin") == "on"
-                uploaded = request.FILES.get("report_file")
-
-                fname = f"report_{pat.patient_code.lower()}.pdf"
-                fpath = "/reports/"
-                ftype = "Completed PDF"
-                fsize = 24000
-                final_desc = desc
-
-                if uploaded:
-                    if uploaded.size > 4 * 1024 * 1024:
-                        messages.error(request, "Uploaded report file must be 4 MB or smaller.")
-                        return redirect(f"{reverse('doctor_dashboard')}?tab=medical-reports")
-                    raw_bytes = uploaded.read()
-                    safe_name = os.path.basename(uploaded.name).replace(" ", "_")
-                    ext = os.path.splitext(safe_name)[1].lower().lstrip(".")
-                    mime = uploaded.content_type or mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
-                    disk_name = f"rep_{pat.patient_id}_{int(timezone.now().timestamp())}_{safe_name}"
-                    disk_path = os.path.join(_get_reports_dir(), disk_name)
-                    with open(disk_path, "wb") as f:
-                        f.write(raw_bytes)
-                    fname = safe_name
-                    fpath = disk_path[:495]
-                    ftype = f"{ext.upper()} File" if ext else "Uploaded File"
-                    fsize = len(raw_bytes)
-                    if len(raw_bytes) <= 2_500_000:
-                        b64_payload = base64.b64encode(raw_bytes).decode("ascii")
-                        final_desc = f"{desc}\n__MV_FILE__:{mime}:{b64_payload}".strip()
-
-                rep = HealthReport.objects.create(
-                    patient=pat,
-                    report_type=rtype,
-                    uploaded_by=doc_user,
-                    report_title=title,
-                    file_name=fname,
-                    file_path=fpath,
-                    file_type=ftype,
-                    file_size_bytes=fsize,
-                    report_date=today,
-                    description=final_desc,
-                    visibility_status="Active",
-                )
-                Notification.objects.create(
-                    user=pat.user,
-                    notification_type="New Medical Report",
-                    title=f"Medical Report Available: {title}",
-                    message=f"{rtype.type_name} ({fname}) uploaded by {doc_user.full_name}. Download in Profile.",
-                    channel="InApp",
-                    delivery_status="Sent",
-                    sent_at=timezone.now(),
-                )
-                if send_to_admin:
-                    admin_u = User.objects.filter(role__role_name="Admin").first()
-                    if admin_u:
-                        Notification.objects.create(
-                            user=admin_u,
-                            notification_type="Doctor Report Submitted",
-                            title=f"Report Sent by {doc_user.full_name}: {title}",
-                            message=f"Patient: {pat.user.full_name} ({pat.patient_code}) | File: {fname} ({ftype}) | Open Medical Reports to download.",
-                            channel="InApp",
-                            delivery_status="Sent",
-                            sent_at=timezone.now(),
-                        )
-                    AuditLog.objects.create(
-                        user=doc_user,
-                        action_type="REPORT_SENT_TO_ADMIN",
-                        entity_name="HealthReport",
-                        entity_id=rep.report_id,
-                        description=f"{doc_user.full_name} uploaded & sent {fname} for {pat.user.full_name} to Admin",
-                        ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
-                    )
-                    messages.success(request, f"Medical report '{rep.report_title}' uploaded & sent to Admin!")
-                else:
-                    messages.success(request, f"Medical report '{rep.report_title}' saved.")
-
-            elif action == "send_report_to_admin":
-                rep = get_object_or_404(HealthReport, report_id=request.POST.get("report_id"))
-                admin_u = User.objects.filter(role__role_name="Admin").first()
-                if admin_u:
-                    Notification.objects.create(
-                        user=admin_u,
-                        notification_type="Doctor Report Submitted",
-                        title=f"Report Sent by {doc_user.full_name}: {rep.report_title}",
-                        message=f"Patient: {rep.patient.user.full_name} ({rep.patient.patient_code}) | File: {rep.file_name} | Open Medical Reports to download.",
-                        channel="InApp",
-                        delivery_status="Sent",
-                        sent_at=timezone.now(),
-                    )
-                AuditLog.objects.create(
-                    user=doc_user,
-                    action_type="REPORT_SENT_TO_ADMIN",
-                    entity_name="HealthReport",
-                    entity_id=rep.report_id,
-                    description=f"{doc_user.full_name} sent report '{rep.report_title}' ({rep.file_name}) to Admin",
-                    ip_address=request.META.get("REMOTE_ADDR", "127.0.0.1"),
-                )
-                messages.success(request, f"Report '{rep.report_title}' sent to Hospital Admin!")
-
-            # 4. Lab Test Requests (Stored cleanly in HealthReport + Notification — 25 tables only!)
-            elif action == "request_lab_test":
-                pat = get_object_or_404(PatientProfile, patient_id=request.POST.get("patient_id"))
-                rtype = get_object_or_404(HealthReportType, report_type_id=request.POST.get("report_type_id"))
-                test_name = (request.POST.get("test_name") or rtype.type_name).strip()
-                notes = (request.POST.get("test_notes") or "").strip()
-                visit_id = request.POST.get("visit_id")
-                visit = PatientVisit.objects.filter(visit_id=visit_id, doctor=doctor_profile).first() if visit_id else None
-
-                HealthReport.objects.create(
-                    patient=pat,
-                    visit=visit,
-                    report_type=rtype,
-                    uploaded_by=doc_user,
-                    report_title=test_name,
-                    file_name="lab_test_request",
-                    file_path="pending",
-                    file_type="Requested",
-                    file_size_bytes=0,
-                    report_date=today,
-                    description=f"Requested by {doc_user.full_name}: {notes}" if notes else f"Requested by {doc_user.full_name}",
-                    visibility_status="Active",
-                )
-                Notification.objects.create(
-                    user=pat.user,
-                    notification_type="Lab Test Request",
-                    title=f"Lab Test Requested: {test_name}",
-                    message=f"{doc_user.full_name} requested {test_name} ({rtype.type_name}). {notes}",
-                    channel="InApp",
-                    delivery_status="Sent",
-                    sent_at=timezone.now(),
-                )
-                messages.success(request, f"Lab test request '{test_name}' created for {pat.user.full_name}.")
-
-            elif action == "complete_lab_test":
-                rep = get_object_or_404(HealthReport, report_id=request.POST.get("report_id"))
-                findings = (request.POST.get("result_summary") or "").strip()
-                rep.file_type = "Completed"
-                rep.file_name = f"lab_result_{rep.report_id}.pdf"
-                rep.report_date = today
-                rep.description = findings or rep.description
-                rep.save()
-                Notification.objects.create(
-                    user=doc_user,
-                    notification_type="Lab Test Completed",
-                    title=f"Lab Result Ready: {rep.report_title}",
-                    message=f"Results updated for {rep.patient.user.full_name}: {findings}",
-                    channel="InApp",
-                    delivery_status="Sent",
-                    sent_at=timezone.now(),
-                )
-                Notification.objects.create(
-                    user=rep.patient.user,
-                    notification_type="Lab Test Completed",
-                    title=f"Lab Result Ready: {rep.report_title}",
-                    message=f"Your {rep.report_title} report is ready to download as PDF.",
-                    channel="InApp",
-                    delivery_status="Sent",
-                    sent_at=timezone.now(),
-                )
-                messages.success(request, f"Lab test '{rep.report_title}' marked Completed with results.")
-
             # 5. Follow-up Management
             elif action == "create_followup":
                 visit = get_object_or_404(PatientVisit, visit_id=request.POST.get("visit_id"), doctor=doctor_profile)
@@ -627,14 +441,6 @@ def doctor_dashboard(request):
 
     prescriptions = [v for v in visits if v.treatment_notes]
 
-    all_reports = (
-        HealthReport.objects.select_related("patient__user", "report_type", "uploaded_by", "visit")
-        .filter(Q(patient_id__in=assigned_patient_ids) | Q(uploaded_by=doc_user))
-        .order_by("-report_date", "-uploaded_at")
-    )
-    lab_requests = all_reports.filter(file_type__in=["Requested", "Completed"])
-    medical_reports = all_reports.exclude(file_type="Requested")
-
     followups = FollowUp.objects.select_related("patient__user", "visit").filter(doctor=doctor_profile).order_by("followup_date")
     upcoming_followups = followups.filter(status__in=["Upcoming", "Due"])
     completed_followups = followups.filter(status="Completed")
@@ -642,7 +448,6 @@ def doctor_dashboard(request):
     availabilities = DoctorAvailability.objects.filter(doctor=doctor_profile)
     leaves = DoctorLeave.objects.filter(doctor=doctor_profile).order_by("-start_date")
     notifications = Notification.objects.filter(user=doc_user).order_by("-created_at")
-    report_types = HealthReportType.objects.filter(status="Active").order_by("report_type_id")
 
     # KPIs
     pending_consultations = appointments.filter(status__in=["Pending", "Confirmed"]).exclude(visits__visit_status="Completed").count()
@@ -657,8 +462,7 @@ def doctor_dashboard(request):
         "pending_followups": upcoming_followups.count(),
         "unread_notifications": notifications.filter(is_read=False).count(),
         "total_prescriptions": len(prescriptions),
-        "total_reports": medical_reports.count(),
-        "pending_lab_tests": lab_requests.filter(file_type="Requested").count(),
+        "total_prescriptions": len(prescriptions),
     }
 
     # Build Patient 360° Details JSON
@@ -686,16 +490,6 @@ def doctor_dashboard(request):
             }
             for v in visits if v.patient_id == pat.patient_id
         ]
-        p_reports = [
-            {
-                "id": r.report_id,
-                "title": r.report_title,
-                "type": r.report_type.type_name,
-                "date": r.report_date.strftime("%d %b %Y") if r.report_date else "-",
-                "desc": r.clean_description or "-",
-            }
-            for r in all_reports if r.patient_id == pat.patient_id
-        ]
         patient_history_map[str(pat.patient_id)] = {
             "code": pat.patient_code,
             "name": pat.user.full_name,
@@ -709,7 +503,6 @@ def doctor_dashboard(request):
             "emergency_phone": pat.emergency_contact_phone or "-",
             "appointments": p_appts,
             "visits": p_visits,
-            "reports": p_reports,
         }
 
     # Charts Data (100% Real DB counts — zero dummy numbers)
@@ -766,15 +559,12 @@ def doctor_dashboard(request):
         "assigned_patients": assigned_patients,
         "visits": visits,
         "prescriptions": prescriptions,
-        "medical_reports": medical_reports,
-        "lab_requests": lab_requests,
         "followups": followups,
         "upcoming_followups": upcoming_followups,
         "completed_followups": completed_followups,
         "availabilities": availabilities,
         "leaves": leaves,
         "notifications": notifications,
-        "report_types": report_types,
         "kpis": kpis,
         "patient_history_json": json.dumps(patient_history_map),
         "charts_json": json.dumps(charts_data),

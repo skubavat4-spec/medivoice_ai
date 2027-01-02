@@ -7,7 +7,6 @@ from django.db import OperationalError, ProgrammingError, connection
 from accounts.models import Role, User
 from assistant.models import IntentCategory
 from hospital.models import Department, HospitalSetting
-from patientcare.models import HealthReportType
 
 ADMIN_DEFAULT_EMAIL = "pythonproject620@gmail.com"
 ADMIN_DEFAULT_PASSWORD = "MediVoice@2026"

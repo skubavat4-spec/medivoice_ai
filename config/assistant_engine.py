@@ -9,7 +9,7 @@ from accounts.models import DoctorProfile, PatientProfile, User
 from appointments.models import Appointment, AppointmentStatusHistory
 from hospital.models import Department, DoctorAvailability, HospitalFAQ, HospitalSetting
 from notifications.models import Notification
-from patientcare.models import FollowUp, HealthReport, PatientVisit
+from patientcare.models import FollowUp, PatientVisit
 
 BOOKING_SESSION_KEY = "assistant_booking_state"
 LANG_SESSION_KEY = "assistant_lang"
@@ -1015,7 +1015,7 @@ def process_assistant_turn(request, user, text: str, channel: str = "Text", expl
             appts = list(Appointment.objects.select_related("doctor__user", "department").filter(patient=patient_profile).order_by("-appointment_date", "-appointment_time"))
             visits = list(PatientVisit.objects.select_related("doctor__user").filter(patient=patient_profile).order_by("-visit_date"))
             fu_qs = list(FollowUp.objects.filter(patient=patient_profile, status__in=["Upcoming", "Due"]).order_by("followup_date"))
-            reps = list(HealthReport.objects.select_related("report_type").filter(patient=patient_profile).order_by("-report_date"))
+            reps = []
 
             header = _tr(
                 lang,

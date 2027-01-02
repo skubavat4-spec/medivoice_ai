@@ -40,7 +40,7 @@ def validate_strong_password(pwd: str):
 from config.pdf_utils import generate_medical_pdf
 from hospital.models import Department, DoctorAvailability, DoctorLeave, HospitalFAQ, HospitalSetting
 from notifications.models import Feedback, Notification
-from patientcare.models import FollowUp, HealthReport, PatientVisit
+from patientcare.models import FollowUp, PatientVisit, PatientVital, Prescription
 from security.models import AuditLog, PasswordResetToken, UserSession
 
 
@@ -76,14 +76,8 @@ def delete_users_cascade(users_qs):
         visit_ids = list(PatientVisit.objects.filter(Q(patient_id__in=pat_ids) | Q(doctor_id__in=doc_ids) | Q(appointment_id__in=appt_ids)).values_list("visit_id", flat=True))
 
         FollowUp.objects.filter(Q(patient_id__in=pat_ids) | Q(doctor_id__in=doc_ids) | Q(visit_id__in=visit_ids)).delete()
-        reports_qs = HealthReport.objects.filter(Q(patient_id__in=pat_ids) | Q(visit_id__in=visit_ids) | Q(uploaded_by_id__in=user_ids))
-        for rep in reports_qs:
-            if rep.file_path and os.path.isfile(rep.file_path):
-                try:
-                    os.remove(rep.file_path)
-                except Exception:
-                    pass
-        reports_qs.delete()
+        Prescription.objects.filter(Q(patient_id__in=pat_ids) | Q(doctor_id__in=doc_ids) | Q(visit_id__in=visit_ids)).delete()
+        PatientVital.objects.filter(Q(patient_id__in=pat_ids) | Q(doctor_id__in=doc_ids) | Q(visit_id__in=visit_ids)).delete()
 
         Feedback.objects.filter(Q(patient_id__in=pat_ids) | Q(appointment_id__in=appt_ids)).delete()
         Notification.objects.filter(Q(user_id__in=user_ids) | Q(appointment_id__in=appt_ids)).delete()
@@ -1045,7 +1039,6 @@ def patient_profile(request):
     for v in visits_qs:
         v.formatted_medicines = _format_prescription_lines(v.treatment_notes)
     followups = FollowUp.objects.select_related("doctor__user", "doctor__department").filter(patient=patient_profile).order_by("followup_date")
-    reports = HealthReport.objects.select_related("report_type", "visit").filter(patient=patient_profile).order_by("-report_date", "-uploaded_at")
     doctors = DoctorProfile.objects.select_related("user", "department").filter(user__account_status="Active").order_by("user__full_name")
     appt_reminders = (
         Notification.objects.select_related("appointment__doctor__user")
@@ -1063,7 +1056,6 @@ def patient_profile(request):
             "appt_reminders": appt_reminders,
             "visits": visits_qs,
             "followups": followups,
-            "reports": reports,
             "doctors": doctors,
         },
     )
@@ -1130,52 +1122,6 @@ def download_visit_pdf(request, visit_id):
     pdf_bytes = generate_medical_pdf("Clinical Visit & Prescription Summary", "Official Patient Prescription Document", lines)
     resp = HttpResponse(pdf_bytes, content_type="application/pdf")
     resp["Content-Disposition"] = f'attachment; filename="prescription_{visit.visit_id}.pdf"'
-    return resp
-
-
-def download_report_pdf(request, report_id):
-    import mimetypes
-    import os
-    cur_user = _get_logged_in_user(request)
-    if not cur_user:
-        return redirect("login")
-
-    qs = HealthReport.objects.select_related("patient__user", "report_type", "uploaded_by")
-    if cur_user.role.role_name == "Patient":
-        rep = get_object_or_404(qs, report_id=report_id, patient__user=cur_user)
-    elif cur_user.role.role_name in ("Doctor", "Admin"):
-        rep = get_object_or_404(qs, report_id=report_id)
-    else:
-        return redirect("login")
-
-    # Serve original uploaded file (PDF, image, doc, etc.) if available on disk or embedded
-    mime_emb, bytes_emb = rep.embedded_file_tuple()
-    if bytes_emb:
-        resp = HttpResponse(bytes_emb, content_type=mime_emb)
-        resp["Content-Disposition"] = f'attachment; filename="{rep.file_name or f"report_{rep.report_id}"}"'
-        return resp
-    if rep.file_path and os.path.isfile(rep.file_path):
-        guessed_mime = mimetypes.guess_type(rep.file_name or rep.file_path)[0] or "application/octet-stream"
-        with open(rep.file_path, "rb") as f:
-            resp = HttpResponse(f.read(), content_type=guessed_mime)
-        resp["Content-Disposition"] = f'attachment; filename="{rep.file_name or os.path.basename(rep.file_path)}"'
-        return resp
-
-    lines = [
-        f"Report Title: {rep.report_title}",
-        f"Report Category: {rep.report_type.type_name}",
-        f"Patient Name: {rep.patient.user.full_name} ({rep.patient.patient_code})",
-        f"Phone: {rep.patient.user.phone}",
-        f"Report Date: {rep.report_date.strftime('%d %b %Y') if rep.report_date else '-'}",
-        f"Uploaded By: {rep.uploaded_by.full_name}",
-        f"Status: {rep.file_type}",
-        "------------------------------------------------------------------",
-        "DIAGNOSTIC FINDINGS & DOCTOR REMARKS:",
-        rep.clean_description or "No additional clinical notes.",
-    ]
-    pdf_bytes = generate_medical_pdf(f"Medical Report: {rep.report_title}", f"Category: {rep.report_type.type_name}", lines)
-    resp = HttpResponse(pdf_bytes, content_type="application/pdf")
-    resp["Content-Disposition"] = f'attachment; filename="report_{rep.report_id}.pdf"'
     return resp
 
 

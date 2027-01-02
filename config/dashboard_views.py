@@ -29,7 +29,7 @@ from config.otp_service import issue_otp, send_medivoice_email, verify_otp
 from config.views import validate_strong_password
 from hospital.models import Department, DoctorAvailability, DoctorLeave, HospitalFAQ, HospitalSetting
 from notifications.models import Feedback, Notification
-from patientcare.models import FollowUp, HealthReport, HealthReportType, PatientVisit
+from patientcare.models import FollowUp, PatientVisit
 from security.models import AuditLog, PasswordResetToken, UserSession
 
 
@@ -642,10 +642,6 @@ def admin_dashboard(request):
         PatientVisit.objects.select_related("patient__user", "doctor__user", "doctor__department", "appointment")
         .order_by("-visit_date")
     )
-    health_reports = (
-        HealthReport.objects.select_related("patient__user", "report_type", "uploaded_by", "visit")
-        .order_by("-report_date", "-uploaded_at")
-    )
     assistant_sessions = (
         AssistantSession.objects.select_related("user")
         .prefetch_related("messages__intent")
@@ -918,7 +914,6 @@ def admin_dashboard(request):
         "receptionists": receptionists,
         "departments": departments,
         "prescriptions": prescriptions,
-        "health_reports": health_reports,
         "assistant_sessions": assistant_sessions,
         "faqs": faqs,
         "notifications": notifications,
@@ -947,7 +942,6 @@ def admin_dashboard(request):
             "unread_notifications": unread_notifications,
             "avg_confidence": avg_confidence,
             "total_prescriptions": prescriptions.count(),
-            "total_reports": health_reports.count(),
         },
         "charts_json": json.dumps(charts_data),
         "patient_details_json": json.dumps(patient_details_map),
