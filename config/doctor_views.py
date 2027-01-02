@@ -23,7 +23,7 @@ from config.otp_service import send_medivoice_email
 from config.views import validate_strong_password
 from hospital.models import DoctorAvailability, DoctorLeave
 from notifications.models import Notification
-from patientcare.models import FollowUp, PatientVisit
+from patientcare.models import FollowUp, PatientVisit, PatientVital, Prescription
 from security.models import AuditLog, UserSession
 
 
@@ -139,6 +139,20 @@ def doctor_dashboard(request):
                     if visit_status == "Completed":
                         visit.completed_at = timezone.now()
                     visit.save()
+                    Prescription.objects.filter(visit=visit).delete()
+                    for med in med_list:
+                        dur_digits = "".join(ch for ch in str(med["duration"]) if ch.isdigit())
+                        Prescription.objects.create(
+                            visit=visit,
+                            patient=visit.patient,
+                            doctor=doctor_profile,
+                            medicine_name=med["name"],
+                            dosage=med["dosage"],
+                            frequency=med["frequency"],
+                            duration_days=int(dur_digits) if dur_digits else 5,
+                            meal_instruction=med["food"] if med["food"] in ("Before Food", "After Food", "Anytime") else "After Food",
+                            special_instructions=med["instructions"] or None,
+                        )
                 else:
                     visit = PatientVisit.objects.create(
                         appointment=appt,
@@ -156,6 +170,25 @@ def doctor_dashboard(request):
                 if visit_status == "Completed" and appt.status != "Cancelled":
                     appt.status = "Completed"
                     appt.save()
+
+                bp = (request.POST.get("blood_pressure") or "").strip() or None
+                temp_raw = (request.POST.get("temperature_f") or "").strip()
+                pulse_raw = (request.POST.get("pulse_bpm") or "").strip()
+                spo2_raw = (request.POST.get("spo2_percent") or "").strip()
+                weight_raw = (request.POST.get("weight_kg") or "").strip()
+                if any([bp, temp_raw, pulse_raw, spo2_raw, weight_raw]):
+                    PatientVital.objects.update_or_create(
+                        visit=visit,
+                        defaults={
+                            "patient": appt.patient,
+                            "doctor": doctor_profile,
+                            "blood_pressure": bp,
+                            "temperature_f": float(temp_raw) if temp_raw else None,
+                            "pulse_bpm": int(pulse_raw) if pulse_raw else None,
+                            "spo2_percent": int(spo2_raw) if spo2_raw else None,
+                            "weight_kg": float(weight_raw) if weight_raw else None,
+                        },
+                    )
 
                 AuditLog.objects.create(
                     user=doc_user,
@@ -218,6 +251,20 @@ def doctor_dashboard(request):
                     visit.visit_status = "Completed"
                     visit.completed_at = visit.completed_at or timezone.now()
                     visit.save()
+                    Prescription.objects.filter(visit=visit).delete()
+                    for med in med_list:
+                        dur_digits = "".join(ch for ch in str(med["duration"]) if ch.isdigit())
+                        Prescription.objects.create(
+                            visit=visit,
+                            patient=visit.patient,
+                            doctor=doctor_profile,
+                            medicine_name=med["name"],
+                            dosage=med["dosage"],
+                            frequency=med["frequency"],
+                            duration_days=int(dur_digits) if dur_digits else 5,
+                            meal_instruction=med["food"] if med["food"] in ("Before Food", "After Food", "Anytime") else "After Food",
+                            special_instructions=med["instructions"] or None,
+                        )
                     if visit.appointment.status != "Cancelled":
                         visit.appointment.status = "Completed"
                         visit.appointment.save()
@@ -433,11 +480,13 @@ def doctor_dashboard(request):
 
     visits = list(
         PatientVisit.objects.select_related("patient__user", "appointment")
+        .prefetch_related("vitals")
         .filter(doctor=doctor_profile)
         .order_by("-visit_date")
     )
     for v in visits:
         v.parsed_medicines = _parse_medicines(v.treatment_notes)
+        v.latest_vital = v.vitals.first()
 
     prescriptions = [v for v in visits if v.treatment_notes]
 

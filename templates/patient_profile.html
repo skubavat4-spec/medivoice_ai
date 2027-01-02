@@ -80,6 +80,16 @@
                         </div>
                         <div class="p-3 bg-light rounded-3 small mt-2">
                             <div><strong>Chief Complaint:</strong> {{ v.chief_complaint|default:"-" }}</div>
+                            {% if v.latest_vital %}
+                            <div class="mt-1 text-primary">
+                                <strong>Vitals:</strong>
+                                {% if v.latest_vital.blood_pressure %}BP {{ v.latest_vital.blood_pressure }} {% endif %}
+                                {% if v.latest_vital.temperature_f %}• Temp {{ v.latest_vital.temperature_f }}°F {% endif %}
+                                {% if v.latest_vital.pulse_bpm %}• Pulse {{ v.latest_vital.pulse_bpm }} BPM {% endif %}
+                                {% if v.latest_vital.spo2_percent %}• SpO2 {{ v.latest_vital.spo2_percent }}% {% endif %}
+                                {% if v.latest_vital.weight_kg %}• Wt {{ v.latest_vital.weight_kg }} kg{% endif %}
+                            </div>
+                            {% endif %}
                             <div class="mt-1"><strong>Observations:</strong> {{ v.observations|default:"-" }}</div>
                             <div class="mt-1"><strong>Diagnosis:</strong> <span class="text-primary fw-bold">{{ v.diagnosis_notes|default:"-" }}</span></div>
                             <hr class="my-2">

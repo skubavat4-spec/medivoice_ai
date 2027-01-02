@@ -360,7 +360,17 @@
                                 </select>
                             </div>
                             <div class="mb-3"><label class="form-label small fw-bold">Symptoms (Chief Complaint)</label><textarea name="chief_complaint" id="consultSymptomsInput" rows="2" class="form-control" required></textarea></div>
-                            <div class="mb-3"><label class="form-label small fw-bold">Clinical Observations (Vitals, Exam)</label><textarea name="observations" rows="2" class="form-control" placeholder="BP, Temp, Pulse, Physical exam..."></textarea></div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Patient Vitals (Saved to Vitals Table)</label>
+                                <div class="row g-2">
+                                    <div class="col-6 col-md-4"><input type="text" name="blood_pressure" class="form-control form-control-sm" placeholder="BP (e.g. 120/80)"></div>
+                                    <div class="col-6 col-md-4"><input type="number" step="0.1" name="temperature_f" class="form-control form-control-sm" placeholder="Temp °F (98.6)"></div>
+                                    <div class="col-4 col-md-4"><input type="number" name="pulse_bpm" class="form-control form-control-sm" placeholder="Pulse BPM (76)"></div>
+                                    <div class="col-4 col-md-6"><input type="number" name="spo2_percent" class="form-control form-control-sm" placeholder="SpO2 % (98)"></div>
+                                    <div class="col-4 col-md-6"><input type="number" step="0.1" name="weight_kg" class="form-control form-control-sm" placeholder="Weight kg (65.0)"></div>
+                                </div>
+                            </div>
+                            <div class="mb-3"><label class="form-label small fw-bold">Clinical Observations (Exam Notes)</label><textarea name="observations" rows="2" class="form-control" placeholder="Physical exam findings..."></textarea></div>
                             <div class="mb-3"><label class="form-label small fw-bold">Diagnosis</label><input type="text" name="diagnosis_notes" class="form-control" required></div>
                             <div class="mb-3"><label class="form-label small fw-bold">Doctor Notes</label><textarea name="clinical_notes" rows="2" class="form-control"></textarea></div>
                             <div class="mb-3">
@@ -379,6 +389,16 @@
                             <div class="d-flex justify-content-between fw-bold"><span>{{ v.patient.user.full_name }} ({{ v.appointment.appointment_code }})</span><span class="badge bg-success">{{ v.visit_status }}</span></div>
                             <div class="text-muted">{{ v.visit_date|date:"d M Y, h:i A" }}</div>
                             <div class="mt-1"><strong>Symptoms:</strong> {{ v.chief_complaint|default:"-" }}</div>
+                            {% if v.latest_vital %}
+                            <div class="mt-1 text-primary">
+                                <strong>Vitals:</strong>
+                                {% if v.latest_vital.blood_pressure %}BP {{ v.latest_vital.blood_pressure }} {% endif %}
+                                {% if v.latest_vital.temperature_f %}• Temp {{ v.latest_vital.temperature_f }}°F {% endif %}
+                                {% if v.latest_vital.pulse_bpm %}• Pulse {{ v.latest_vital.pulse_bpm }} BPM {% endif %}
+                                {% if v.latest_vital.spo2_percent %}• SpO2 {{ v.latest_vital.spo2_percent }}% {% endif %}
+                                {% if v.latest_vital.weight_kg %}• Wt {{ v.latest_vital.weight_kg }} kg{% endif %}
+                            </div>
+                            {% endif %}
                             <div><strong>Diagnosis:</strong> {{ v.diagnosis_notes|default:"-" }}</div>
                         </div>
                         {% empty %}<p class="text-muted small">No consultations recorded yet.</p>{% endfor %}

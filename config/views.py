@@ -1035,9 +1035,10 @@ def patient_profile(request):
             return redirect("patient_profile")
 
     appointments = Appointment.objects.select_related("doctor__user", "department").filter(patient=patient_profile).order_by("-appointment_date", "-appointment_time")
-    visits_qs = list(PatientVisit.objects.select_related("doctor__user", "doctor__department", "appointment").filter(patient=patient_profile).order_by("-visit_date"))
+    visits_qs = list(PatientVisit.objects.select_related("doctor__user", "doctor__department", "appointment").prefetch_related("vitals").filter(patient=patient_profile).order_by("-visit_date"))
     for v in visits_qs:
         v.formatted_medicines = _format_prescription_lines(v.treatment_notes)
+        v.latest_vital = v.vitals.first()
     followups = FollowUp.objects.select_related("doctor__user", "doctor__department").filter(patient=patient_profile).order_by("followup_date")
     doctors = DoctorProfile.objects.select_related("user", "department").filter(user__account_status="Active").order_by("user__full_name")
     appt_reminders = (
