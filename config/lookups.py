@@ -87,20 +87,6 @@ def ensure_core_lookups(force=False):
             defaults={"description": ddesc, "status": "Active"},
         )
 
-    report_types = [
-        ("Blood Test", "Complete Blood Count, Lipid & Metabolic Panels"),
-        ("Urine Test", "Routine Urine Examination & Culture Reports"),
-        ("X-Ray Imaging", "Digital Radiography Reports"),
-        ("ECG / Cardiac", "Electrocardiogram & Echo Reports"),
-        ("MRI / CT Scan", "High-resolution Imaging Scans"),
-        ("Other Lab Test", "Other Pathology, Thyroid, Sugar & Clinical Lab Tests"),
-    ]
-    for tname, tdesc in report_types:
-        HealthReportType.objects.get_or_create(
-            type_name=tname,
-            defaults={"description": tdesc, "status": "Active"},
-        )
-
     intents = [
         ("book_appointment", "Requesting an appointment booking"),
         ("doctor_timings", "Checking specialist availability"),

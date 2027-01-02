@@ -382,9 +382,6 @@
         <button class="sidebar-link" data-section="prescriptions" onclick="switchSection('prescriptions')">
             <span class="link-left"><i class="bi bi-file-earmark-medical-fill"></i> Prescriptions</span>
         </button>
-        <button class="sidebar-link" data-section="reports" onclick="switchSection('reports')">
-            <span class="link-left"><i class="bi bi-clipboard2-pulse-fill"></i> Medical Reports</span>
-        </button>
         <button class="sidebar-link" data-section="ai-assistant" onclick="switchSection('ai-assistant')">
             <span class="link-left"><i class="bi bi-robot"></i> AI Assistant</span>
             <span class="badge rounded-pill bg-success bg-opacity-75" style="font-size:0.65rem;">LIVE</span>
@@ -1544,111 +1541,6 @@
                                     </button>
                                 </td>
                             </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {% if doctor_leaves %}
-            <div class="dash-card overflow-hidden mt-4">
-                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
-                    <div>
-                        <h6 class="fw-bold mb-0"><i class="bi bi-calendar-x text-warning me-2"></i>Doctor Leave Requests</h6>
-                        <small class="text-muted">Review &amp; approve doctor leave applications (automatically shared with Reception)</small>
-                    </div>
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-hover mb-0 align-middle">
-                        <thead class="table-light">
-                            <tr><th>Doctor</th><th>Department</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr>
-                        </thead>
-                        <tbody>
-                            {% for lv in doctor_leaves %}
-                            <tr>
-                                <td class="fw-semibold">{{ lv.doctor.user.full_name }}</td>
-                                <td><span class="badge bg-teal-soft">{{ lv.doctor.department.department_name }}</span></td>
-                                <td class="small">{{ lv.start_date|date:"d M Y" }} – {{ lv.end_date|date:"d M Y" }}</td>
-                                <td class="small text-muted">{{ lv.leave_reason|default:"-" }}</td>
-                                <td><span class="badge {% if lv.status == 'Approved' %}bg-success{% elif lv.status == 'Pending' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ lv.status }}</span></td>
-                                <td>
-                                    {% if lv.status == 'Pending' %}
-                                    <form method="POST" class="d-inline">
-                                        {% csrf_token %}<input type="hidden" name="action" value="approve_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
-                                        <button type="submit" class="btn btn-sm btn-success rounded-3">Approve</button>
-                                    </form>
-                                    <form method="POST" class="d-inline">
-                                        {% csrf_token %}<input type="hidden" name="action" value="reject_leave"><input type="hidden" name="leave_id" value="{{ lv.leave_id }}"><input type="hidden" name="redirect_tab" value="doctors">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-3">Reject</button>
-                                    </form>
-                                    {% else %}<span class="text-muted small">Reviewed</span>{% endif %}
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            {% endif %}
-        </section>
-
-        <!-- ========================================================= -->
-        <!-- 8. MEDICAL REPORTS -->
-        <!-- ========================================================= -->
-        <section id="section-reports" class="section-pane">
-            <div class="dash-card overflow-hidden">
-                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
-                    <div>
-                        <h6 class="fw-bold mb-0">Diagnostic &amp; Lab Medical Reports</h6>
-                        <small class="text-muted">Patient radiology, pathology, ECG &amp; scan reports</small>
-                    </div>
-                    <span class="badge bg-indigo-soft px-3 py-2 rounded-pill">{{ kpis.total_reports }} Reports Uploaded</span>
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-hover mb-0 searchable-table">
-                        <thead>
-                            <tr>
-                                <th>Report Title</th>
-                                <th>Patient</th>
-                                <th>Uploaded By</th>
-                                <th>Category</th>
-                                <th>File Info</th>
-                                <th>Report Date</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for rep in health_reports %}
-                            <tr>
-                                <td>
-                                    <div class="fw-semibold">{{ rep.report_title }}</div>
-                                    <small class="text-muted"><i class="bi bi-paperclip me-1"></i>{{ rep.file_name }}</small>
-                                </td>
-                                <td>
-                                    <div class="fw-semibold">{{ rep.patient.user.full_name }}</div>
-                                    <small class="text-muted">{{ rep.patient.patient_code }}</small>
-                                </td>
-                                <td>
-                                    <span class="fw-semibold small">{{ rep.uploaded_by.full_name }}</span>
-                                    <small class="text-muted d-block">{{ rep.uploaded_by.role.role_name }}</small>
-                                </td>
-                                <td><span class="badge bg-primary bg-opacity-10 text-primary">{{ rep.report_type.type_name }}</span></td>
-                                <td><span class="badge bg-light text-dark border">{{ rep.file_type }}</span></td>
-                                <td>{{ rep.report_date|date:"d M Y"|default:"-" }}</td>
-                                <td>
-                                    <div class="d-flex flex-wrap gap-1">
-                                        <a href="{% url 'download_report_pdf' rep.report_id %}" class="btn btn-sm btn-danger rounded-3" title="Download File / PDF">
-                                            <i class="bi bi-download me-1"></i>Download
-                                        </a>
-                                        <button class="btn btn-sm btn-outline-primary rounded-3"
-                                            onclick="openReportModal('{{ rep.report_title|escapejs }}', '{{ rep.patient.user.full_name|escapejs }} ({{ rep.patient.patient_code }})', '{{ rep.report_type.type_name|escapejs }}', '{{ rep.report_date|date:'d M Y' }}', '{{ rep.file_name|escapejs }}', '{{ rep.clean_description|default:'No clinical remarks.'|escapejs }}')">
-                                            <i class="bi bi-eye"></i>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr><td colspan="7" class="text-center py-4 text-muted">No medical reports uploaded yet.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
